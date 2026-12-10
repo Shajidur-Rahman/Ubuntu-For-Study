@@ -73,7 +73,10 @@
           <div class="section-title" style="margin-bottom:2px;" id="clTitle">📋 Today's Chronos Study Slices</div>
           <div class="cd-sub" id="clSub">Reading ultra-frugal local cache (0 Firebase reads)</div>
         </div>
-        <a href="https://to-do-task-842bb.web.app" class="btn-link" style="text-decoration:none;background:#1e3a5f;padding:7px 13px;border-radius:8px;color:#93c5fd;">Open Chronos Studio →</a>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <button id="btnRefreshFb" title="Force sync with Firebase (throttled to protect free quota)">🔄 Refresh Firebase</button>
+          <a href="https://to-do-task-842bb.web.app" class="btn-link" style="text-decoration:none;background:#1e3a5f;padding:7px 13px;border-radius:8px;color:#93c5fd;">Open Chronos Studio →</a>
+        </div>
       </div>
       <div class="progress-wrap"><div class="progress-bar" id="clBar"></div></div>
       <div class="slice-list" id="sliceList">
@@ -146,7 +149,7 @@
       };
       renderCountdown('2027-01-03', 'HSC Test Exam');
 
-      fetch('http://127.0.0.1:49152/chronos.json', { cache: 'no-store' })
+      const loadChronos = () => fetch('http://127.0.0.1:49152/chronos.json', { cache: 'no-store' })
         .then(r => r.ok ? r.json() : null)
         .then(data => {
           if (!data) throw new Error('no data');
@@ -180,8 +183,17 @@
         .catch(() => {
           document.getElementById('streakBadge').textContent = '⏳ Local Study Mode';
           document.getElementById('sliceList').innerHTML =
-            '<div class="slice-item">Open Chronos Studio to view your live slices, or run <code>study-lock refresh</code>.</div>';
+            '<div class="slice-item">Open Chronos Studio to view your live slices, or click 🔄 Refresh Firebase.</div>';
         });
+
+      document.getElementById('btnRefreshFb').onclick = () => {
+        const b = document.getElementById('btnRefreshFb');
+        b.disabled = true; b.textContent = '⏳ Syncing...';
+        fetch('http://127.0.0.1:49152/refresh', { cache: 'no-store' })
+          .then(() => loadChronos())
+          .finally(() => { b.disabled = false; b.textContent = '🔄 Refresh Firebase'; });
+      };
+      loadChronos();
 
       let remaining = 25 * 60, timer = null;
       const disp = document.getElementById('pomoDisplay');

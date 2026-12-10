@@ -703,6 +703,9 @@ def set_user_dnd(enable=True):
 # BUILT-IN LOCAL HTTP SERVER (127.0.0.1:49152 — CRX3 + Live Chronos JSON)
 # =============================================================================
 
+_LAST_HTTP_REFRESH = 0.0
+
+
 class _CrxHandler(http.server.SimpleHTTPRequestHandler):
     def __init__(self, *args, directory=None, **kwargs):
         super().__init__(*args, directory=directory or CRX_DIR, **kwargs)
@@ -711,6 +714,24 @@ class _CrxHandler(http.server.SimpleHTTPRequestHandler):
         self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Cache-Control", "no-store")
         super().end_headers()
+
+    def do_GET(self):
+        global _LAST_HTTP_REFRESH
+        if self.path.split("?")[0] == "/refresh":
+            now = time.time()
+            # Throttle manual Firebase refreshes to once every 15s to protect free-tier quota
+            if now - _LAST_HTTP_REFRESH >= 15:
+                _LAST_HTTP_REFRESH = now
+                if not DRY_RUN:
+                    _run_as_user("/usr/local/bin/chronos-sync --force")
+            body = json.dumps({"ok": True, "refreshedAt": int(now)}).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        return super().do_GET()
 
     def guess_type(self, path):
         if path.endswith(".crx"):
