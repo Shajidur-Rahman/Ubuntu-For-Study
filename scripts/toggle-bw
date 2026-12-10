@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# toggle-bw: Toggle or enforce Grayscale study display on Ubuntu
+# toggle-bw v2.0: Universal GNOME 42–51 Hardware Grayscale + Auto-Reverting Online Class Mode
+# Uses native GNOME compositor color-saturation (works on Wayland & X11, GNOME 42 through 51+,
+# Arch & Ubuntu) with optional gnome-bedtime-mode support when enabled.
 
 SCHEMA_ID="org.gnome.shell.extensions.bedtime-mode"
 SCHEMA_DIR="$HOME/.local/share/gnome-shell/extensions/gnomebedtime@ionutbortis.gmail.com/schemas/"
@@ -9,29 +11,66 @@ export WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-wayland-0}"
 USER_UID=$(id -u)
 export DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-unix:path=/run/user/${USER_UID}/bus}"
 
+use_bedtime_ext() {
+    [ -d "$SCHEMA_DIR" ] && command -v gnome-extensions >/dev/null 2>&1 \
+        && gnome-extensions info gnomebedtime@ionutbortis.gmail.com 2>/dev/null | grep -qi "State: ENABLED\|Active: Yes"
+}
+
+enable_grayscale() {
+    if use_bedtime_ext; then
+        gsettings --schemadir "$SCHEMA_DIR" set "$SCHEMA_ID" bedtime-mode-active false 2>/dev/null || true
+        sleep 0.12
+        gsettings --schemadir "$SCHEMA_DIR" set "$SCHEMA_ID" bedtime-mode-active true 2>/dev/null || true
+    else
+        # Native GNOME compositor hardware grayscale (zero third-party extensions needed!)
+        gsettings set org.gnome.desktop.a11y.magnifier mag-factor 1.0 2>/dev/null || true
+        gsettings set org.gnome.desktop.a11y.magnifier color-saturation 0.0 2>/dev/null || true
+        gsettings set org.gnome.desktop.a11y.applications screen-magnifier-enabled true 2>/dev/null || true
+    fi
+    sudo -n /usr/local/bin/study-timer-daemon class-mode off >/dev/null 2>&1 || true
+}
+
+disable_grayscale() {
+    local MINS="${1:-60}"
+    if use_bedtime_ext; then
+        gsettings --schemadir "$SCHEMA_DIR" set "$SCHEMA_ID" bedtime-mode-active false 2>/dev/null || true
+    fi
+    gsettings set org.gnome.desktop.a11y.magnifier color-saturation 1.0 2>/dev/null || true
+    gsettings set org.gnome.desktop.a11y.applications screen-magnifier-enabled false 2>/dev/null || true
+    # Register root-enforced auto-revert timer so full color NEVER stays on all night
+    sudo -n /usr/local/bin/study-timer-daemon class-mode "$MINS" >/dev/null 2>&1 || true
+}
+
+is_grayscale_active() {
+    if use_bedtime_ext; then
+        [ "$(gsettings --schemadir "$SCHEMA_DIR" get "$SCHEMA_ID" bedtime-mode-active 2>/dev/null)" = "true" ]
+        return
+    fi
+    local MAG SAT
+    MAG=$(gsettings get org.gnome.desktop.a11y.applications screen-magnifier-enabled 2>/dev/null || echo "false")
+    SAT=$(gsettings get org.gnome.desktop.a11y.magnifier color-saturation 2>/dev/null || echo "1.0")
+    [ "$MAG" = "true" ] && [ "${SAT%.*}" = "0" ]
+}
+
 case "$1" in
     --force-on|--ensure-on|on)
-        gsettings --schemadir "$SCHEMA_DIR" set "$SCHEMA_ID" bedtime-mode-active false 2>/dev/null || true
-        sleep 0.15
-        gsettings --schemadir "$SCHEMA_DIR" set "$SCHEMA_ID" bedtime-mode-active true 2>/dev/null || true
-        command -v notify-send >/dev/null 2>&1 && notify-send -i video-display "Display" "Grayscale Study Mode Active" 2>/dev/null || true
+        enable_grayscale
+        command -v notify-send >/dev/null 2>&1 && notify-send -i video-display "Study Mode" "Grayscale Active (Black & White)" 2>/dev/null || true
         echo "Grayscale Mode Enabled"
         ;;
     --force-off|off)
-        gsettings --schemadir "$SCHEMA_DIR" set "$SCHEMA_ID" bedtime-mode-active false 2>/dev/null || true
-        command -v notify-send >/dev/null 2>&1 && notify-send -i video-display "Display" "Full Color Mode (Online Class)" 2>/dev/null || true
-        echo "Full Color Mode Enabled"
+        MINS="${2:-60}"
+        disable_grayscale "$MINS"
+        command -v notify-send >/dev/null 2>&1 && notify-send -u critical -i video-display "ONLINE CLASS MODE" "Full Color enabled (auto-reverts to Grayscale in ${MINS}m)" 2>/dev/null || true
+        echo "Full Color Mode Enabled (auto-reverts in ${MINS}m)"
         ;;
     *)
-        CURRENT=$(gsettings --schemadir "$SCHEMA_DIR" get "$SCHEMA_ID" bedtime-mode-active 2>/dev/null || echo "false")
-        if [ "$CURRENT" = "true" ]; then
-            gsettings --schemadir "$SCHEMA_DIR" set "$SCHEMA_ID" bedtime-mode-active false 2>/dev/null || true
-            command -v notify-send >/dev/null 2>&1 && notify-send -u critical -i video-display "ONLINE CLASS MODE" "Full Color Mode Enabled (for Online Class)" 2>/dev/null || true
-            echo "Full Color Mode Enabled (for Online Class)"
+        if is_grayscale_active; then
+            disable_grayscale 60
+            command -v notify-send >/dev/null 2>&1 && notify-send -u critical -i video-display "ONLINE CLASS MODE" "Full Color enabled — auto-reverts to Grayscale in 60 min" 2>/dev/null || true
+            echo "Full Color Mode Enabled (auto-reverts in 60 min)"
         else
-            gsettings --schemadir "$SCHEMA_DIR" set "$SCHEMA_ID" bedtime-mode-active false 2>/dev/null || true
-            sleep 0.15
-            gsettings --schemadir "$SCHEMA_DIR" set "$SCHEMA_ID" bedtime-mode-active true 2>/dev/null || true
+            enable_grayscale
             command -v notify-send >/dev/null 2>&1 && notify-send -i video-display "STUDY MODE" "Grayscale Mode Enabled (Black & White)" 2>/dev/null || true
             echo "Grayscale Mode Enabled (Study Mode)"
         fi

@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# study-lock: Manage Exam Commitment Lock, Guardian Passphrase, and 24-hour Uninstall Cooling-Off Gate
+set -e
+
+CMD="${1:-status}"
+case "$CMD" in
+    status)
+        exec sudo /usr/local/bin/study-timer-daemon lock-status
+        ;;
+    set)
+        if [ -z "$2" ]; then
+            echo "Usage: study-lock set YYYY-MM-DD   (e.g. study-lock set 2027-01-28)"
+            exit 1
+        fi
+        exec sudo /usr/local/bin/study-timer-daemon set-lock "$2"
+        ;;
+    guardian)
+        exec sudo /usr/local/bin/study-timer-daemon set-guardian-pass
+        ;;
+    request-uninstall)
+        exec sudo /usr/local/bin/study-timer-daemon request-uninstall
+        ;;
+    cancel-uninstall)
+        exec sudo /usr/local/bin/study-timer-daemon cancel-uninstall
+        ;;
+    *)
+        echo "Ubuntu-For-Study v2.0 — Commitment Lock Manager"
+        echo "  study-lock status              Show Exam Lock, quotas, and timers"
+        echo "  study-lock set YYYY-MM-DD      Set or extend Exam Commitment Lock"
+        echo "  study-lock guardian            Set emergency Guardian Passphrase (for mom/trusted person)"
+        echo "  study-lock request-uninstall   Start mandatory 24-hour uninstall cooling-off timer"
+        echo "  study-lock cancel-uninstall    Cancel pending uninstall request"
+        exit 1
+        ;;
+esac

@@ -1,10 +1,20 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# Ubuntu-For-Study: Complete Distraction-Free Study PC Installer
+# Ubuntu-For-Study v2.0 (Fortress Edition — Arch Linux & Ubuntu GNOME)
 # Repository: https://github.com/Shajidur-Rahman/Ubuntu-For-Study.git
-# Supported OS: Ubuntu 22.04 / 24.04 LTS (GNOME)
+# Supported OS: Arch Linux (GNOME 42–51+) & Ubuntu 22.04 / 24.04 LTS (GNOME)
 # ==============================================================================
 set -e
+
+EXAM_DATE_ARG=""
+NON_INTERACTIVE=0
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --exam-date) EXAM_DATE_ARG="$2"; shift 2 ;;
+        --non-interactive) NON_INTERACTIVE=1; shift ;;
+        *) shift ;;
+    esac
+done
 
 # Detect target normal user (even when run via sudo/pkexec)
 if [ -n "$SUDO_USER" ] && [ "$SUDO_USER" != "root" ]; then
@@ -12,107 +22,77 @@ if [ -n "$SUDO_USER" ] && [ "$SUDO_USER" != "root" ]; then
 elif [ -n "$PKEXEC_UID" ]; then
     TARGET_USER=$(id -nu "$PKEXEC_UID")
 else
-    # Find first user with UID >= 1000
     TARGET_USER=$(id -un 1000 2>/dev/null || who | awk 'NR==1{print $1}')
 fi
 
 TARGET_HOME=$(getent passwd "$TARGET_USER" | cut -d: -f6)
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
+# Detect Distro
+DISTRO="unknown"
+if [ -f /etc/os-release ]; then
+    . /etc/os-release
+    case "$ID" in
+        arch|endeavouros|manjaro|cachyos) DISTRO="arch" ;;
+        ubuntu|debian|pop|linuxmint) DISTRO="ubuntu" ;;
+    esac
+fi
+
 echo "================================================================="
-echo "       UBUNTU-FOR-STUDY: AUTOMATED SYSTEM INSTALLER"
+echo "   UBUNTU-FOR-STUDY v2.0 (FORTRESS EDITION — ARCH & UBUNTU)"
 echo "================================================================="
+echo " Distro:      $DISTRO"
 echo " Target user: $TARGET_USER"
 echo " User home:   $TARGET_HOME"
 echo "================================================================="
 
-# Require sudo / root privileges
 if [ "$EUID" -ne 0 ]; then
     echo "[!] Requesting root privileges..."
-    exec sudo bash "$0" "$@"
+    ARGS=()
+    [ -n "$EXAM_DATE_ARG" ] && ARGS+=(--exam-date "$EXAM_DATE_ARG")
+    [ "$NON_INTERACTIVE" -eq 1 ] && ARGS+=(--non-interactive)
+    exec sudo bash "$0" "${ARGS[@]}"
 fi
 
 # ------------------------------------------------------------------------------
-# 1. Self-Bootstrap: Download files if run via curl / pipe
+# 1. Self-Bootstrap if run via curl | sudo bash
 # ------------------------------------------------------------------------------
 REPO_TAR_URL="https://github.com/Shajidur-Rahman/Ubuntu-For-Study/archive/refs/heads/main.tar.gz"
-REPO_RAW_URL="https://raw.githubusercontent.com/Shajidur-Rahman/Ubuntu-For-Study/main"
 TMP_DIR="/tmp/ubuntu-for-study-bootstrap"
 
 if [ ! -d "$SCRIPT_DIR/scripts" ]; then
-    echo "[1/8] Running from remote pipe. Fetching full repository package..."
+    echo "[1/9] Downloading repository package..."
     rm -rf "$TMP_DIR"
     mkdir -p "$TMP_DIR"
-    
-    if curl -fsSL "$REPO_TAR_URL" 2>/dev/null | tar -xz -C "$TMP_DIR" --strip-components=1 2>/dev/null; then
-        echo "  [✓] Repository package downloaded and unpacked successfully."
-        SCRIPT_DIR="$TMP_DIR"
-    else
-        echo "  [!] Downloading individual core files..."
-        mkdir -p "$TMP_DIR/scripts" "$TMP_DIR/desktop"
-        FILES=(
-            "scripts/study-timer-daemon.py"
-            "scripts/hsc_math_engine.py"
-            "scripts/study_lockout.py"
-            "scripts/study-fb"
-            "scripts/study-reddit"
-            "scripts/toggle-bw"
-            "scripts/study-screen-listener"
-            "scripts/study-resume-grayscale.sh"
-            "scripts/focus"
-            "scripts/study-browser"
-            "desktop/online-class-mode.desktop"
-            "desktop/study-fb.desktop"
-            "desktop/study-reddit.desktop"
-            "desktop/study-browser.desktop"
-            "uninstall.sh"
-        )
-        for f in "${FILES[@]}"; do
-            echo "    Fetching $f..."
-            curl -fsSL "$REPO_RAW_URL/$f" -o "$TMP_DIR/$f" || true
-        done
-        SCRIPT_DIR="$TMP_DIR"
-    fi
+    curl -fsSL "$REPO_TAR_URL" | tar -xz -C "$TMP_DIR" --strip-components=1
+    SCRIPT_DIR="$TMP_DIR"
 fi
 
 # ------------------------------------------------------------------------------
-# 2. System Dependencies
+# 2. Cross-Distro System Dependencies (Arch pacman / Ubuntu apt)
 # ------------------------------------------------------------------------------
-echo "[2/8] Checking system dependencies..."
-apt-get update -qq
-apt-get install -y -qq curl python3 unzip e2fsprogs gnome-shell-extension-manager libglib2.0-bin >/dev/null
-
-# Fix GPU MMIO Privring lockups & multi-minute login freezes on hybrid NVIDIA/Intel laptops
-if lspci -d 10de: 2>/dev/null | grep -qi "NVIDIA"; then
-    echo "  Configuring stable graphics (blacklisting crashing nouveau driver)..."
-    cat << 'EOF' > /etc/modprobe.d/blacklist-nouveau.conf
-# Blacklist nouveau to fix GPU PRIVRING MMIO lockups and multi-minute boot/login freeze
-blacklist nouveau
-blacklist lbm-nouveau
-options nouveau modeset=0
-alias nouveau off
-alias lbm-nouveau off
-EOF
-    if [ -f /etc/default/grub ] && ! grep -q "modprobe.blacklist=nouveau" /etc/default/grub; then
-        sed -i 's/GRUB_CMDLINE_LINUX_DEFAULT="\(.*\)"/GRUB_CMDLINE_LINUX_DEFAULT="\1 modprobe.blacklist=nouveau"/' /etc/default/grub
-        update-grub >/dev/null 2>&1 || true
-    fi
-    update-initramfs -u >/dev/null 2>&1 || true
+echo "[2/9] Checking system dependencies ($DISTRO)..."
+if [ "$DISTRO" = "arch" ]; then
+    pacman -Sy --needed --noconfirm curl python unzip e2fsprogs openssl libnotify nftables >/dev/null 2>&1 || true
+elif [ "$DISTRO" = "ubuntu" ]; then
+    apt-get update -qq
+    apt-get install -y -qq curl python3 unzip e2fsprogs openssl libnotify-bin nftables libglib2.0-bin >/dev/null
 fi
 
 # ------------------------------------------------------------------------------
-# 3. 3-Tier Network & Adult Filter (Hosts + Cloudflare Family DNS)
+# 3. 150,000+ Domain Sinkhole (Adult + Social + OTT + Gaming + DoH Bypass)
 # ------------------------------------------------------------------------------
-echo "[3/8] Building 150,000+ domain adult & distraction sinkhole..."
+echo "[3/9] Building 150,000+ domain distraction & adult sinkhole..."
 
 BACKUP_DIR="/etc/study-mode-backup"
 mkdir -p "$BACKUP_DIR"
 [ ! -f "$BACKUP_DIR/hosts.bak" ] && cp /etc/hosts "$BACKUP_DIR/hosts.bak"
+[ ! -f "$BACKUP_DIR/resolv.conf.bak" ] && [ -f /etc/resolv.conf ] && cp -L /etc/resolv.conf "$BACKUP_DIR/resolv.conf.bak" || true
 
 TMP_HOSTS=$(mktemp)
 cat << 'EOF' > "$TMP_HOSTS"
 # ===============================================================
-# Ubuntu-For-Study Base System Hosts
+# Ubuntu-For-Study v2.0 Base System Hosts
 # ===============================================================
 127.0.0.1 localhost localhost.localdomain local
 ::1 localhost ip6-localhost ip6-loopback
@@ -123,24 +103,36 @@ ff02::2 ip6-allrouters
 ff02::3 ip6-allhosts
 0.0.0.0 0.0.0.0
 
-# Core Distractions (Permanent Block)
+# Core Social & Short-Form Distractions (Permanent Block)
 0.0.0.0 instagram.com www.instagram.com cdninstagram.com threads.net www.threads.net
 0.0.0.0 tiktok.com www.tiktok.com
 0.0.0.0 twitter.com www.twitter.com x.com www.x.com t.co
 0.0.0.0 snapchat.com www.snapchat.com
 0.0.0.0 twitch.tv www.twitch.tv pinterest.com www.pinterest.com
+0.0.0.0 9gag.com www.9gag.com imgur.com www.imgur.com
+0.0.0.0 discord.com www.discord.com cdn.discordapp.com
 
-# DoH / Secure DNS Bypass Endpoints (Forces browsers to use local filtered DNS)
+# OTT Streaming, Sports & Gaming Time-Wasters (Permanent Block)
+0.0.0.0 netflix.com www.netflix.com
+0.0.0.0 hotstar.com www.hotstar.com
+0.0.0.0 hoichoi.tv www.hoichoi.tv
+0.0.0.0 chorki.com www.chorki.com
+0.0.0.0 primevideo.com www.primevideo.com
+0.0.0.0 disneyplus.com www.disneyplus.com
+0.0.0.0 cricbuzz.com www.cricbuzz.com espncricinfo.com www.espncricinfo.com
+0.0.0.0 poki.com www.poki.com crazygames.com www.crazygames.com chess.com www.chess.com
+
+# DoH / Secure DNS Bypass Endpoints
 0.0.0.0 dns.google dns.google.com
 0.0.0.0 cloudflare-dns.com one.one.one.one mozilla.cloudflare-dns.com
 0.0.0.0 use-application-dns.net doh.dns.apple.com
 0.0.0.0 dns.quad9.net doh.cleanbrowsing.org dns.adguard.com doh.mullvad.net
 
-# Facebook Base (Locked by default)
+# Facebook Base (Locked by default — unlocked via HSC challenge)
 0.0.0.0 facebook.com www.facebook.com m.facebook.com l.facebook.com
 0.0.0.0 fb.com www.fb.com messenger.com www.messenger.com
 
-# Reddit Base (Locked by default)
+# Reddit Base (Locked by default — unlocked via Islamic + HSC challenge)
 0.0.0.0 reddit.com www.reddit.com old.reddit.com redd.it
 
 # Regional Adult, Bengali Choti & Leak Networks (Permanent Block)
@@ -154,11 +146,8 @@ ff02::3 ip6-allhosts
 0.0.0.0 mmsleak.com www.mmsleak.com mmsbee.com www.mmsbee.com mmsbee.net www.mmsbee.net
 0.0.0.0 banglasex.net www.banglasex.net banglasex.com www.banglasex.com
 0.0.0.0 desisex.com www.desisex.com desisex.net www.desisex.net
-0.0.0.0 erome.com www.erome.com
-0.0.0.0 coomer.party coomer.su
-0.0.0.0 kemono.party kemono.su
-0.0.0.0 thothub.to thothub.is thothub.lol
-0.0.0.0 fapello.com www.fapello.com
+0.0.0.0 erome.com www.erome.com coomer.party coomer.su kemono.party kemono.su
+0.0.0.0 thothub.to thothub.is thothub.lol fapello.com www.fapello.com
 0.0.0.0 onlyfans.com www.onlyfans.com fansly.com www.fansly.com
 0.0.0.0 spankbang.com www.spankbang.com beeg.com www.beeg.com tnaflix.com www.tnaflix.com
 0.0.0.0 eporner.com www.eporner.com stripchat.com www.stripchat.com chaturbate.com www.chaturbate.com
@@ -168,257 +157,52 @@ EOF
 echo "  Downloading StevenBlack porn-social blocklist..."
 curl -fsSL --connect-timeout 15 "https://raw.githubusercontent.com/StevenBlack/hosts/master/alternates/porn-social/hosts" >> "$TMP_HOSTS" 2>/dev/null || true
 
-# Whitelist WhatsApp so messaging works
+# Preserve WhatsApp & Chronos HSC
 sed -i '/whatsapp/d' "$TMP_HOSTS"
+sed -i '/to-do-task-842bb/d' "$TMP_HOSTS"
 
+chattr -i /etc/hosts.master 2>/dev/null || true
 cp "$TMP_HOSTS" /etc/hosts.master
+chmod 644 /etc/hosts.master
+chattr +i /etc/hosts.master 2>/dev/null || true
 rm -f "$TMP_HOSTS"
 
-# Configure Encrypted Family DNS (systemd-resolved)
-mkdir -p /etc/systemd/resolved.conf.d
-cat << 'EOF' > /etc/systemd/resolved.conf.d/strict-study-dns.conf
-[Resolve]
-DNS=1.1.1.3 94.140.14.15 185.228.168.168 1.0.0.3 2606:4700:4700::1113
-FallbackDNS=94.140.15.16 185.228.169.168
-Domains=~.
-DNSOverTLS=no
-DNSSEC=no
-Cache=yes
+# Configure NetworkManager DNS hook on Arch / non-resolved systems so DHCP cannot inject 8.8.8.8
+if ! systemctl is-active --quiet systemd-resolved && [ -d /etc/NetworkManager/conf.d ]; then
+    cat << 'EOF' > /etc/NetworkManager/conf.d/99-study-dns.conf
+[main]
+dns=none
 EOF
-
-systemctl restart systemd-resolved
-resolvectl flush-caches 2>/dev/null || true
-
-# ------------------------------------------------------------------------------
-# 4. Browser Enterprise Hardening (Chrome, Brave, Chromium, Firefox)
-# ------------------------------------------------------------------------------
-echo "[4/8] Enforcing browser enterprise policies..."
-
-CHROME_POLICY_DIR="/etc/opt/chrome/policies/managed"
-BRAVE_POLICY_DIR="/etc/brave/policies/managed"
-CHROMIUM_POLICY_DIR="/etc/chromium/policies/managed"
-FIREFOX_POLICY_DIR="/etc/firefox/policies"
-mkdir -p "$CHROME_POLICY_DIR" "$BRAVE_POLICY_DIR" "$CHROMIUM_POLICY_DIR" "$FIREFOX_POLICY_DIR"
-
-cat << 'EOF' > "$CHROME_POLICY_DIR/study-restrictions.json"
-{
-  "IncognitoModeAvailability": 1,
-  "ForceGoogleSafeSearch": true,
-  "ForceYouTubeSafetyMode": true,
-  "DnsOverHttpsMode": "off",
-  "BackgroundModeEnabled": false,
-  "SearchSuggestEnabled": false,
-  "AutoplayAllowed": false,
-  "NewTabPageLocation": "about:blank",
-  "URLBlocklist": [
-    "*://*.instagram.com/*",
-    "*://*.threads.net/*",
-    "*://*.tiktok.com/*",
-    "*://*.twitter.com/*",
-    "*://*.x.com/*",
-    "*://*.snapchat.com/*",
-    "*://*.twitch.tv/*",
-    "*://*.youtube.com/shorts/*",
-    "*://*.youtu.be/shorts/*",
-    "*://youtube.com/shorts/*",
-    "*://youtu.be/shorts/*",
-    "*://*.youtube.com/youtubei/v1/reel/*",
-    "*://*mmsgram*/*",
-    "*://*mmsleak*/*",
-    "*://*mmsbee*/*",
-    "*://*desimms*/*",
-    "*://*banglachoti*/*",
-    "*://*choti*/*",
-    "*://*banglasex*/*",
-    "*://*desisex*/*",
-    "*://*bhabhi*/*",
-    "*://*antarchoti*/*",
-    "*://*porn*/*",
-    "*://*xxx*/*",
-    "*://*xnxx*/*",
-    "*://*xvideos*/*",
-    "*://*xhamster*/*",
-    "*://*redtube*/*",
-    "*://*youporn*/*",
-    "*://*pornhub*/*",
-    "*://*spankbang*/*",
-    "*://*beeg*/*",
-    "*://*tnaflix*/*",
-    "*://*eporner*/*",
-    "*://*txxx*/*",
-    "*://*tube8*/*",
-    "*://*stripchat*/*",
-    "*://*chaturbate*/*",
-    "*://*bongacams*/*",
-    "*://*cam4*/*",
-    "*://*camsoda*/*",
-    "*://*livejasmin*/*",
-    "*://*myfreecams*/*",
-    "*://*streamate*/*",
-    "*://*onlyfans*/*",
-    "*://*fansly*/*",
-    "*://*manyvids*/*",
-    "*://*fapello*/*",
-    "*://*erome*/*",
-    "*://*coomer*/*",
-    "*://*kemono*/*",
-    "*://*thothub*/*",
-    "*://*hentai*/*",
-    "*://*nude*/*",
-    "*://*erotic*/*",
-    "*://*motherless*/*",
-    "*://*rule34*/*",
-    "*://*brazzers*/*",
-    "*://*bangbros*/*",
-    "*://*naughtyamerica*/*",
-    "*://*realitykings*/*",
-    "*://*vixen*/*",
-    "*://*blacked*/*",
-    "*://*tushy*/*",
-    "*://*.facebook.com/*"
-  ],
-  "URLAllowlist": [
-    "https://www.facebook.com/groups/fabzoology27/*",
-    "https://www.facebook.com/groups/fabbotany27/*",
-    "https://www.facebook.com/groups/1612120089807832/*",
-    "https://www.facebook.com/groups/saikatvaisengineeringchemistryhsc26/*",
-    "https://www.facebook.com/login/*",
-    "https://www.facebook.com/checkpoint/*",
-    "https://www.facebook.com/two_factor/*",
-    "https://www.facebook.com/recover/*",
-    "https://www.facebook.com/auth/*",
-    "*://*.fbcdn.net/*",
-    "*://*.fbsbx.com/*"
-  ],
-  "ExtensionInstallSources": [
-    "http://127.0.0.1:49152/*"
-  ],
-  "ExtensionInstallForcelist": [
-    "kmipjahpplnmohdfjbdbfdopdlpbapnn;http://127.0.0.1:49152/updates.xml"
-  ]
-}
-EOF
-
-cp "$CHROME_POLICY_DIR/study-restrictions.json" "$BRAVE_POLICY_DIR/study-restrictions.json"
-cp "$CHROME_POLICY_DIR/study-restrictions.json" "$CHROMIUM_POLICY_DIR/study-restrictions.json"
-
-cat << 'EOF' > "$FIREFOX_POLICY_DIR/policies.json"
-{
-  "policies": {
-    "DisablePrivateBrowsing": true,
-    "SearchSuggestEnabled": false,
-    "Homepage": {"URL": "about:blank", "StartPage": "blank"},
-    "NewTabPage": false,
-    "DNSOverHTTPS": {"Enabled": false, "Locked": true},
-    "WebsiteFilter": {
-      "Block": [
-        "*://*.instagram.com/*",
-        "*://*.threads.net/*",
-        "*://*.tiktok.com/*",
-        "*://*.twitter.com/*",
-        "*://*.x.com/*",
-        "*://*.snapchat.com/*",
-        "*://*.twitch.tv/*",
-        "*://*.youtube.com/shorts/*",
-        "*://*.youtu.be/shorts/*",
-        "*://youtube.com/shorts/*",
-        "*://youtu.be/shorts/*",
-        "*://*.youtube.com/youtubei/v1/reel/*",
-        "*://*mmsgram*/*",
-        "*://*mmsleak*/*",
-        "*://*mmsbee*/*",
-        "*://*desimms*/*",
-        "*://*banglachoti*/*",
-        "*://*choti*/*",
-        "*://*banglasex*/*",
-        "*://*desisex*/*",
-        "*://*bhabhi*/*",
-        "*://*antarchoti*/*",
-        "*://*porn*/*",
-        "*://*xxx*/*",
-        "*://*xnxx*/*",
-        "*://*xvideos*/*",
-        "*://*xhamster*/*",
-        "*://*redtube*/*",
-        "*://*youporn*/*",
-        "*://*pornhub*/*",
-        "*://*spankbang*/*",
-        "*://*beeg*/*",
-        "*://*tnaflix*/*",
-        "*://*eporner*/*",
-        "*://*txxx*/*",
-        "*://*tube8*/*",
-        "*://*stripchat*/*",
-        "*://*chaturbate*/*",
-        "*://*bongacams*/*",
-        "*://*cam4*/*",
-        "*://*camsoda*/*",
-        "*://*livejasmin*/*",
-        "*://*myfreecams*/*",
-        "*://*streamate*/*",
-        "*://*onlyfans*/*",
-        "*://*fansly*/*",
-        "*://*manyvids*/*",
-        "*://*fapello*/*",
-        "*://*erome*/*",
-        "*://*coomer*/*",
-        "*://*kemono*/*",
-        "*://*thothub*/*",
-        "*://*hentai*/*",
-        "*://*nude*/*",
-        "*://*erotic*/*",
-        "*://*motherless*/*",
-        "*://*rule34*/*",
-        "*://*brazzers*/*",
-        "*://*bangbros*/*",
-        "*://*naughtyamerica*/*",
-        "*://*realitykings*/*",
-        "*://*vixen*/*",
-        "*://*blacked*/*",
-        "*://*tushy*/*",
-        "*://*.facebook.com/*"
-      ],
-      "Exceptions": [
-        "https://www.facebook.com/groups/fabzoology27/*",
-        "https://www.facebook.com/groups/fabbotany27/*",
-        "https://www.facebook.com/groups/1612120089807832/*",
-        "https://www.facebook.com/groups/saikatvaisengineeringchemistryhsc26/*",
-        "https://www.facebook.com/login/*",
-        "https://www.facebook.com/checkpoint/*",
-        "https://www.facebook.com/two_factor/*",
-        "https://www.facebook.com/recover/*",
-        "https://www.facebook.com/auth/*",
-        "*://*.fbcdn.net/*",
-        "*://*.fbsbx.com/*"
-      ]
-    }
-  }
-}
-EOF
-
-# Firefox snap support
-if [ -d "/var/snap/firefox/current" ]; then
-    mkdir -p "/var/snap/firefox/current/policies"
-    cp "$FIREFOX_POLICY_DIR/policies.json" "/var/snap/firefox/current/policies/policies.json"
+    systemctl reload NetworkManager 2>/dev/null || true
 fi
 
 # ------------------------------------------------------------------------------
-# 5. Core Scripts & Self-Healing Daemon
+# 4. Install Core Root-Owned Scripts, State Dir & Signed CRX3 Extension
 # ------------------------------------------------------------------------------
-echo "[5/8] Installing core binaries and self-healing guardian..."
+echo "[4/9] Installing core binaries, root-only state dir, and signed CRX3 extension..."
 
 BIN_DIR="/usr/local/bin"
 USER_BIN="$TARGET_HOME/.local/bin"
 STATE_DIR="/etc/study-timer"
-mkdir -p "$BIN_DIR" "$USER_BIN" "$STATE_DIR"
+SYS_EXT_DIR="/usr/share/study-browser/extension"
+CRX_DIR="/usr/share/study-browser/crx"
 
-# Install daemon & scripts system-wide
+mkdir -p "$BIN_DIR" "$USER_BIN" "$STATE_DIR" "$SYS_EXT_DIR" "$CRX_DIR" "$TARGET_HOME/.config/study-browser/profile"
+chmod 700 "$STATE_DIR"
+chown root:root "$STATE_DIR"
+
 cp "$SCRIPT_DIR/scripts/study-timer-daemon.py" "$BIN_DIR/study-timer-daemon"
 chmod 755 "$BIN_DIR/study-timer-daemon"
 ln -sf "$BIN_DIR/study-timer-daemon" "$BIN_DIR/study-fb-daemon"
 
-ALL_SCRIPTS=("study-fb" "study-reddit" "hsc_math_engine.py" "study_lockout.py" "toggle-bw" "focus" "study-screen-listener" "study-browser")
-for s in "${ALL_SCRIPTS[@]}"; do
+# Root-only helper modules used by daemon
+for mod in hsc_math_engine.py study_lockout.py build_crx3.py; do
+    cp "$SCRIPT_DIR/scripts/$mod" "$BIN_DIR/$mod"
+    chmod 755 "$BIN_DIR/$mod"
+done
+
+# User CLI commands
+for s in study-fb study-reddit study-lock toggle-bw focus study-screen-listener study-browser; do
     if [ -f "$SCRIPT_DIR/scripts/$s" ]; then
         cp "$SCRIPT_DIR/scripts/$s" "$BIN_DIR/$s"
         chmod 755 "$BIN_DIR/$s"
@@ -428,71 +212,85 @@ for s in "${ALL_SCRIPTS[@]}"; do
     fi
 done
 
-# Deploy StudyBrowser Guardian Extension
-SYS_EXT_DIR="/usr/share/study-browser/extension"
-USER_EXT_DIR="$TARGET_HOME/.config/study-browser/extension"
-mkdir -p "$SYS_EXT_DIR" "$USER_EXT_DIR" "$TARGET_HOME/.config/study-browser/profile"
+# Deploy read-only root-owned extension (NOT user-writable!)
+rm -rf "$SYS_EXT_DIR"/* "$TARGET_HOME/.config/study-browser/extension"
+cp -r "$SCRIPT_DIR/study-browser-extension/"* "$SYS_EXT_DIR/"
+chown -R root:root "$SYS_EXT_DIR"
+chmod -R a+rX,go-w "$SYS_EXT_DIR"
+chown -R "$TARGET_USER:$TARGET_USER" "$TARGET_HOME/.config/study-browser"
 
-if [ -d "$SCRIPT_DIR/study-browser-extension" ]; then
-    cp -r "$SCRIPT_DIR/study-browser-extension/"* "$SYS_EXT_DIR/"
-    cp -r "$SCRIPT_DIR/study-browser-extension/"* "$USER_EXT_DIR/"
-    chown -R "$TARGET_USER:$TARGET_USER" "$TARGET_HOME/.config/study-browser"
+# Build cryptographically signed CRX3 package + updates.xml for Enterprise Force-Install
+echo "  Packaging signed CRX3 Guardian extension..."
+python3 "$BIN_DIR/build_crx3.py" "$SYS_EXT_DIR" "$CRX_DIR" "$STATE_DIR/crx-key.pem" "http://127.0.0.1:49152"
+chown -R root:root "$CRX_DIR"
+
+# ------------------------------------------------------------------------------
+# 5. Browser Wrappers (Arch /usr/bin/brave + Ubuntu /usr/bin/brave-browser & Chrome)
+# ------------------------------------------------------------------------------
+echo "[5/9] Configuring cross-distro browser wrappers..."
+
+wrap_browser() {
+    local REAL_BIN="$1"
+    shift
+    if [ -x "$REAL_BIN" ]; then
+        local PRIMARY="$1"
+        cat << EOF > "$BIN_DIR/$PRIMARY"
+#!/usr/bin/env bash
+exec "$REAL_BIN" --load-extension="$SYS_EXT_DIR" "\$@"
+EOF
+        chmod 755 "$BIN_DIR/$PRIMARY"
+        shift
+        for alias_name in "$@"; do
+            ln -sf "$BIN_DIR/$PRIMARY" "$BIN_DIR/$alias_name"
+        done
+    fi
+}
+
+wrap_browser /usr/bin/google-chrome-stable google-chrome-stable google-chrome
+if [ -x /usr/bin/brave ]; then
+    wrap_browser /usr/bin/brave brave brave-browser brave-browser-stable
+elif [ -x /usr/bin/brave-browser ]; then
+    wrap_browser /usr/bin/brave-browser brave-browser brave brave-browser-stable
 fi
 
-# Preload Guardian Extension into Chrome and Brave system-wide
-cat << 'EOF' > "$BIN_DIR/google-chrome-stable"
-#!/bin/bash
-exec /usr/bin/google-chrome-stable --load-extension=/usr/share/study-browser/extension "$@"
-EOF
-chmod 755 "$BIN_DIR/google-chrome-stable"
-ln -sf "$BIN_DIR/google-chrome-stable" "$BIN_DIR/google-chrome"
+# ------------------------------------------------------------------------------
+# 6. Least-Privilege Sudoers (ZERO raw 'unlock' bypass!)
+# ------------------------------------------------------------------------------
+echo "[6/9] Configuring least-privilege sudoers (closing unlock bypass)..."
 
-cat << 'EOF' > "$BIN_DIR/brave-browser"
-#!/bin/bash
-exec /usr/bin/brave-browser --load-extension=/usr/share/study-browser/extension "$@"
-EOF
-chmod 755 "$BIN_DIR/brave-browser"
-ln -sf "$BIN_DIR/brave-browser" "$BIN_DIR/brave"
-ln -sf "$BIN_DIR/brave-browser" "$BIN_DIR/brave-browser-stable"
-
-# Also deploy user-level wrappers for seamless execution
-cat << EOF > "$USER_BIN/google-chrome-stable"
-#!/bin/bash
-exec /usr/bin/google-chrome-stable --load-extension="$USER_EXT_DIR" "\$@"
-EOF
-chmod 755 "$USER_BIN/google-chrome-stable"
-ln -sf "$USER_BIN/google-chrome-stable" "$USER_BIN/google-chrome"
-
-cat << EOF > "$USER_BIN/brave-browser"
-#!/bin/bash
-exec /usr/bin/brave-browser --load-extension="$USER_EXT_DIR" "\$@"
-EOF
-chmod 755 "$USER_BIN/brave-browser"
-ln -sf "$USER_BIN/brave-browser" "$USER_BIN/brave"
-ln -sf "$USER_BIN/brave-browser" "$USER_BIN/brave-browser-stable"
-chown -R "$TARGET_USER:$TARGET_USER" "$USER_BIN"
-
-# Configure passwordless sudo for study daemon
 cat << EOF > /etc/sudoers.d/study-timer
-$TARGET_USER ALL=(ALL) NOPASSWD: /usr/local/bin/study-timer-daemon
-$TARGET_USER ALL=(ALL) NOPASSWD: /usr/local/bin/study-fb-daemon
-%sudo ALL=(ALL) NOPASSWD: /usr/local/bin/study-timer-daemon
-%sudo ALL=(ALL) NOPASSWD: /usr/local/bin/study-fb-daemon
+# Ubuntu-For-Study v2.0 — Least-Privilege Rules (Direct unlock permanently disabled)
+$TARGET_USER ALL=(root) NOPASSWD: /usr/local/bin/study-timer-daemon challenge facebook
+$TARGET_USER ALL=(root) NOPASSWD: /usr/local/bin/study-timer-daemon challenge reddit
+$TARGET_USER ALL=(root) NOPASSWD: /usr/local/bin/study-timer-daemon lock facebook
+$TARGET_USER ALL=(root) NOPASSWD: /usr/local/bin/study-timer-daemon lock reddit
+$TARGET_USER ALL=(root) NOPASSWD: /usr/local/bin/study-timer-daemon status facebook
+$TARGET_USER ALL=(root) NOPASSWD: /usr/local/bin/study-timer-daemon status reddit
+$TARGET_USER ALL=(root) NOPASSWD: /usr/local/bin/study-timer-daemon class-mode *
+$TARGET_USER ALL=(root) NOPASSWD: /usr/local/bin/study-timer-daemon lock-status
+$TARGET_USER ALL=(root) NOPASSWD: /usr/local/bin/study-timer-daemon set-lock *
+$TARGET_USER ALL=(root) NOPASSWD: /usr/local/bin/study-timer-daemon set-guardian-pass
+$TARGET_USER ALL=(root) NOPASSWD: /usr/local/bin/study-timer-daemon request-uninstall
+$TARGET_USER ALL=(root) NOPASSWD: /usr/local/bin/study-timer-daemon cancel-uninstall
 EOF
 chmod 440 /etc/sudoers.d/study-timer
 visudo -cf /etc/sudoers.d/study-timer
 
-# Install Self-Healing Guardian systemd service
+# ------------------------------------------------------------------------------
+# 7. Self-Healing Guardian Systemd Service (Watchdog + Local CRX3 Server)
+# ------------------------------------------------------------------------------
+echo "[7/9] Enabling Self-Healing Guardian & CRX3 server..."
+
 cat << 'EOF' > /etc/systemd/system/study-guardian.service
 [Unit]
-Description=Ubuntu-For-Study Self-Healing Watchdog & Policy Guardian
-After=network.target systemd-resolved.service
+Description=Ubuntu-For-Study v2.0 Self-Healing Watchdog, Policy Guardian & CRX3 Server
+After=network.target
 
 [Service]
 Type=simple
 ExecStart=/usr/local/bin/study-timer-daemon watchdog
 Restart=always
-RestartSec=5
+RestartSec=3
 StandardOutput=journal
 StandardError=journal
 
@@ -502,46 +300,17 @@ EOF
 
 systemctl daemon-reload
 systemctl enable --now study-guardian.service
-
-# Run initial sync
 "$BIN_DIR/study-timer-daemon" sync
 
 # ------------------------------------------------------------------------------
-# 6. Grayscale Bedtime Mode & Sleep/Unlock Auto-Healers
+# 8. Universal GNOME 42–51 Native Grayscale, Wake Hooks & Desktop Launchers
 # ------------------------------------------------------------------------------
-echo "[6/8] Configuring Grayscale Bedtime Mode and sleep wake hooks..."
+echo "[8/9] Configuring native GNOME grayscale, sleep/unlock hooks, and launchers..."
 
-EXT_DIR="$TARGET_HOME/.local/share/gnome-shell/extensions/gnomebedtime@ionutbortis.gmail.com"
-if [ ! -d "$EXT_DIR" ]; then
-    echo "  Installing Bedtime Mode extension..."
-    mkdir -p "$EXT_DIR"
-    curl -fsSL "https://github.com/ionutbortis/gnome-bedtime-mode/releases/download/v19.0/gnome-bedtime-mode_19.0.zip" -o /tmp/bedtime.zip
-    unzip -qo /tmp/bedtime.zip -d "$EXT_DIR"
-    rm -f /tmp/bedtime.zip
-    chown -R "$TARGET_USER:$TARGET_USER" "$EXT_DIR"
-fi
+mkdir -p /usr/lib/systemd/system-sleep
+cp "$SCRIPT_DIR/scripts/study-resume-grayscale.sh" /usr/lib/systemd/system-sleep/study-resume-grayscale.sh
+chmod 755 /usr/lib/systemd/system-sleep/study-resume-grayscale.sh
 
-glib-compile-schemas "$EXT_DIR/schemas" 2>/dev/null || true
-su - "$TARGET_USER" -c "gnome-extensions enable gnomebedtime@ionutbortis.gmail.com" 2>/dev/null || true
-
-# Systemd suspend/resume hook (re-applies grayscale on waking from sleep)
-mkdir -p /lib/systemd/system-sleep
-if [ -f "$SCRIPT_DIR/scripts/study-resume-grayscale.sh" ]; then
-    cp "$SCRIPT_DIR/scripts/study-resume-grayscale.sh" /lib/systemd/system-sleep/study-resume-grayscale.sh
-else
-    cat << EOF > /lib/systemd/system-sleep/study-resume-grayscale.sh
-#!/bin/sh
-case "\$1" in
-    post)
-        sleep 1.5
-        su - $TARGET_USER -c "$USER_BIN/toggle-bw --force-on" >/dev/null 2>&1 &
-        ;;
-esac
-EOF
-fi
-chmod 755 /lib/systemd/system-sleep/study-resume-grayscale.sh
-
-# User screen unlock listener service
 USER_SYSTEMD="$TARGET_HOME/.config/systemd/user"
 mkdir -p "$USER_SYSTEMD"
 cat << EOF > "$USER_SYSTEMD/study-screen-listener.service"
@@ -558,30 +327,33 @@ RestartSec=3
 [Install]
 WantedBy=default.target
 EOF
-
-chown -R "$TARGET_USER:$TARGET_USER" "$TARGET_HOME/.config"
+chown -R "$TARGET_USER:$TARGET_USER" "$TARGET_HOME/.config/systemd"
 su - "$TARGET_USER" -c "systemctl --user daemon-reload && systemctl --user enable --now study-screen-listener.service" 2>/dev/null || true
 
-# Force grayscale active now
-su - "$TARGET_USER" -c "$USER_BIN/toggle-bw --force-on" 2>/dev/null || true
-
-# Register Super+Alt+B keyboard shortcut for Online Class toggle
-su - "$TARGET_USER" -c "gsettings set org.gnome.settings-daemon.plugins.media-keys custom-keybindings \"['/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/custom0/']\"" 2>/dev/null || true
-su - "$TARGET_USER" -c "gsettings set org.gnome.settings-daemon.plugins.media-keys.custom-keybinding:/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/custom0/ name 'Toggle Grayscale'" 2>/dev/null || true
-su - "$TARGET_USER" -c "gsettings set org.gnome.settings-daemon.plugins.media-keys.custom-keybinding:/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/custom0/ command '/usr/local/bin/toggle-bw'" 2>/dev/null || true
-su - "$TARGET_USER" -c "gsettings set org.gnome.settings-daemon.plugins.media-keys.custom-keybinding:/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/custom0/ binding '<Super><Alt>b'" 2>/dev/null || true
-
-# ------------------------------------------------------------------------------
-# 7. Desktop Launchers
-# ------------------------------------------------------------------------------
-echo "[7/8] Deploying desktop launchers..."
+# Apply native GNOME grayscale & dopamine-detox settings (distro-neutral dark background)
+su - "$TARGET_USER" -c "
+$USER_BIN/toggle-bw --force-on
+gsettings set org.gnome.desktop.interface enable-animations false
+gsettings set org.gnome.desktop.sound event-sounds false
+gsettings set org.gnome.settings-daemon.plugins.color night-light-enabled true
+gsettings set org.gnome.settings-daemon.plugins.color night-light-schedule-automatic false
+gsettings set org.gnome.settings-daemon.plugins.color night-light-schedule-from 0.0
+gsettings set org.gnome.settings-daemon.plugins.color night-light-schedule-to 24.0
+gsettings set org.gnome.settings-daemon.plugins.color night-light-temperature 4000
+gsettings set org.gnome.desktop.background picture-uri ''
+gsettings set org.gnome.desktop.background picture-uri-dark ''
+gsettings set org.gnome.desktop.background color-shading-type 'solid'
+gsettings set org.gnome.desktop.background primary-color '#14171f'
+gsettings set org.gnome.settings-daemon.plugins.media-keys custom-keybindings \"['/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/custom0/']\"
+gsettings set org.gnome.settings-daemon.plugins.media-keys.custom-keybinding:/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/custom0/ name 'Toggle Study Grayscale'
+gsettings set org.gnome.settings-daemon.plugins.media-keys.custom-keybinding:/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/custom0/ command '/usr/local/bin/toggle-bw'
+gsettings set org.gnome.settings-daemon.plugins.media-keys.custom-keybinding:/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/custom0/ binding '<Super><Alt>b'
+" 2>/dev/null || true
 
 APP_DIR="$TARGET_HOME/.local/share/applications"
 DESKTOP_DIR="$TARGET_HOME/Desktop"
 mkdir -p "$APP_DIR" "$DESKTOP_DIR"
-
-LAUNCHERS=("online-class-mode.desktop" "study-fb.desktop" "study-reddit.desktop" "study-browser.desktop")
-for l in "${LAUNCHERS[@]}"; do
+for l in online-class-mode.desktop study-fb.desktop study-reddit.desktop study-browser.desktop; do
     if [ -f "$SCRIPT_DIR/desktop/$l" ]; then
         cp "$SCRIPT_DIR/desktop/$l" "$APP_DIR/$l"
         cp "$SCRIPT_DIR/desktop/$l" "$DESKTOP_DIR/$l"
@@ -590,36 +362,36 @@ for l in "${LAUNCHERS[@]}"; do
         su - "$TARGET_USER" -c "gio set '$DESKTOP_DIR/$l' metadata::trusted true" 2>/dev/null || true
     fi
 done
-
 su - "$TARGET_USER" -c "update-desktop-database '$APP_DIR'" 2>/dev/null || true
 
 # ------------------------------------------------------------------------------
-# 8. Dopamine Detox Desktop Settings
+# 9. Exam Commitment Lock & Guardian Passphrase Setup
 # ------------------------------------------------------------------------------
-echo "[8/8] Applying dopamine detox settings..."
-
-su - "$TARGET_USER" -c "
-gsettings set org.gnome.desktop.interface enable-animations false
-gsettings set org.gnome.desktop.sound event-sounds false
-gsettings set org.gnome.shell.extensions.dash-to-dock dock-fixed false
-gsettings set org.gnome.settings-daemon.plugins.color night-light-enabled true
-gsettings set org.gnome.settings-daemon.plugins.color night-light-schedule-automatic false
-gsettings set org.gnome.settings-daemon.plugins.color night-light-schedule-from 0.0
-gsettings set org.gnome.settings-daemon.plugins.color night-light-schedule-to 24.0
-gsettings set org.gnome.settings-daemon.plugins.color night-light-temperature 4000
-gsettings set org.gnome.desktop.background picture-uri 'file:///usr/share/backgrounds/warty-final-ubuntu.png'
-gsettings set org.gnome.desktop.background picture-uri-dark 'file:///usr/share/backgrounds/warty-final-ubuntu.png'
-gsettings set org.gnome.desktop.background picture-options 'zoom'
-gsettings set org.gnome.desktop.background color-shading-type 'solid'
-gsettings set org.gnome.desktop.background primary-color '#1e1e1e'
-" 2>/dev/null || true
+echo "[9/9] Configuring Exam Commitment Lock..."
+if [ -n "$EXAM_DATE_ARG" ]; then
+    "$BIN_DIR/study-timer-daemon" set-lock "$EXAM_DATE_ARG"
+elif [ "$NON_INTERACTIVE" -eq 0 ] && [ -t 0 ]; then
+    echo ""
+    echo "Set an Exam Commitment Lock? While active, uninstall.sh is BLOCKED."
+    read -r -p "Enter lock-until date (YYYY-MM-DD, e.g. 2027-01-28, or Enter to skip): " LOCK_DATE
+    if [ -n "$LOCK_DATE" ]; then
+        "$BIN_DIR/study-timer-daemon" set-lock "$LOCK_DATE" || true
+    fi
+    echo ""
+    read -r -p "Set a Guardian Emergency Passphrase (for mom/trusted person)? [y/N]: " SET_GP
+    if [[ "$SET_GP" =~ ^[Yy]$ ]]; then
+        "$BIN_DIR/study-timer-daemon" set-guardian-pass || true
+    fi
+fi
 
 echo "================================================================="
-echo "  [✓] INSTALLATION COMPLETE! YOUR PC IS A STRICT STUDY MACHINE."
+echo "  [✓] UBUNTU-FOR-STUDY v2.0 (FORTRESS EDITION) INSTALLED!"
 echo "================================================================="
-echo "  - Grayscale: Active 24/7 (Restores automatically on sleep/wake)"
-echo "  - Online Class: Click 'Online Class Mode' or press Super+Alt+B"
-echo "  - Study Groups: Use 'study-fb' or 'study-reddit' on Desktop"
-echo "  - Self-Healing Guardian: Active as systemd service (auto-recovers)"
-echo "  - All adult content & addictive feeds: Strictly blocked 24/7"
+echo "  - OS Support      : Arch Linux & Ubuntu (GNOME 42–51+)"
+echo "  - Grayscale       : Native hardware grayscale (60m auto-revert class mode)"
+echo "  - Extension       : Signed CRX3 force-installed via 127.0.0.1:49152"
+echo "  - DNS + Firewall  : Family DNS + nftables DoH/DoT leak killer"
+echo "  - Anti-Bypass     : Root-only lockout, 2/day quota, 60m cooldown"
+echo "  - Uninstall Gate  : Exam Lock + Guardian Passphrase + 24h Delay + 3 HSC Math"
+echo "  - Check Status    : run 'study-lock status'"
 echo "================================================================="

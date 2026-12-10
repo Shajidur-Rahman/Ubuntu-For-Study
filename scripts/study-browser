@@ -1,47 +1,49 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# StudyBrowser: Super Strict Distraction-Free Academic Browser Runner
-# Enforces Zero YouTube Shorts & strictly 4 Authorized Facebook Groups
+# StudyBrowser v2.0: Strict Academic Browser Launcher (Arch Linux + Ubuntu)
+# Loads ONLY the root-owned read-only Guardian Extension (/usr/share/study-browser/extension)
 # ==============================================================================
+set -e
 
 PROFILE_DIR="$HOME/.config/study-browser/profile"
-EXT_DIR="$HOME/.config/study-browser/extension"
+SYS_EXT_DIR="/usr/share/study-browser/extension"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-# Ensure extension files exist
-if [ ! -f "$EXT_DIR/manifest.json" ]; then
-    mkdir -p "$EXT_DIR"
-    if [ -d "/usr/share/study-browser/extension" ]; then
-        cp -r /usr/share/study-browser/extension/* "$EXT_DIR/"
-    elif [ -d "$HOME/Ubuntu-For-Study/study-browser-extension" ]; then
-        cp -r "$HOME/Ubuntu-For-Study/study-browser-extension/"* "$EXT_DIR/"
-    fi
+if [ -f "$SYS_EXT_DIR/manifest.json" ]; then
+    EXT_DIR="$SYS_EXT_DIR"
+elif [ -f "$SCRIPT_DIR/../study-browser-extension/manifest.json" ]; then
+    EXT_DIR="$(cd "$SCRIPT_DIR/../study-browser-extension" && pwd)"
+else
+    echo "[!] Error: Guardian extension not found in $SYS_EXT_DIR"
+    exit 1
 fi
 
 mkdir -p "$PROFILE_DIR"
 
-# Detect Chromium engine (Prioritize Brave so Chrome can block YouTube machine-wide)
+# Detect real browser binary (avoid self-wrapping loops, support Arch /usr/bin/brave & Ubuntu /usr/bin/brave-browser)
 BROWSER_BIN=""
-if command -v brave-browser >/dev/null 2>&1; then
-    BROWSER_BIN="brave-browser"
-elif command -v google-chrome-stable >/dev/null 2>&1; then
-    BROWSER_BIN="google-chrome-stable"
-elif command -v google-chrome >/dev/null 2>&1; then
-    BROWSER_BIN="google-chrome"
-elif command -v chromium-browser >/dev/null 2>&1; then
-    BROWSER_BIN="chromium-browser"
-elif command -v chromium >/dev/null 2>&1; then
-    BROWSER_BIN="chromium"
-else
-    echo "[!] Error: No Chromium-based browser engine found."
+for candidate in \
+    /usr/bin/brave \
+    /usr/bin/brave-browser \
+    /usr/bin/brave-browser-stable \
+    /usr/bin/google-chrome-stable \
+    /usr/bin/google-chrome \
+    /usr/bin/chromium \
+    /usr/bin/chromium-browser; do
+    if [ -x "$candidate" ]; then
+        BROWSER_BIN="$candidate"
+        break
+    fi
+done
+
+if [ -z "$BROWSER_BIN" ]; then
+    echo "[!] Error: No Chromium-based browser (Brave/Chrome/Chromium) found."
     exit 1
 fi
 
-TARGET_URL="$1"
-if [ -z "$TARGET_URL" ]; then
-    TARGET_URL="file://$EXT_DIR/dashboard.html"
-fi
+TARGET_URL="${1:-file://$EXT_DIR/dashboard.html}"
 
-exec "$BROWSER_BIN" \
+nohup "$BROWSER_BIN" \
     --user-data-dir="$PROFILE_DIR" \
     --load-extension="$EXT_DIR" \
     --disable-extensions-except="$EXT_DIR" \

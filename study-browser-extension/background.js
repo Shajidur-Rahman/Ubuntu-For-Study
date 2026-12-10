@@ -1,5 +1,6 @@
-// StudyBrowser Guardian Service Worker
-// Enforces strict YouTube No-Shorts, Facebook 4-Group Policy, and Total Adult Eradication
+// StudyBrowser Guardian Service Worker v2.0.0
+// Enforces strict YouTube No-Shorts/No-Trending, Facebook 4-Group Policy,
+// OTT/Gaming/Social Distraction Block, and Total Adult Eradication.
 
 const ALLOWED_GROUPS = [
   'fabzoology27',
@@ -8,9 +9,23 @@ const ALLOWED_GROUPS = [
   'saikatvaisengineeringchemistryhsc26'
 ];
 
-// Whitelist of educational and essential study domains to prevent false positives
+// Whitelist of educational and essential HSC study domains
 const SAFE_DOMAINS = [
+  'to-do-task-842bb.web.app',
+  'to-do-task-842bb.firebaseapp.com',
+  'udvash.com',
+  'udvash-unmesh.com',
+  'acs.com.bd',
+  'aparsclassroom.com',
+  'shikho.com',
+  '10minuteschool.com',
+  'dinajpureducationboard.gov.bd',
+  'nctb.gov.bd',
+  'buet.ac.bd',
+  'du.ac.bd',
   'google.com',
+  'googleapis.com',
+  'gstatic.com',
   'youtube.com',
   'youtu.be',
   'wikipedia.org',
@@ -23,7 +38,6 @@ const SAFE_DOMAINS = [
   'githubusercontent.com',
   'stackoverflow.com',
   'khanacademy.org',
-  '10minuteschool.com',
   'coursera.org',
   'edx.org',
   'mit.edu',
@@ -37,10 +51,32 @@ const SAFE_DOMAINS = [
   'geeksforgeeks.org',
   'arxiv.org',
   'udemy.com',
-  'quora.com',
-  'physicswallah.live',
-  'buet.ac.bd',
-  'du.ac.bd'
+  'physicswallah.live'
+];
+
+const DISTRACTION_DOMAINS = [
+  'instagram.com',
+  'threads.net',
+  'tiktok.com',
+  'twitter.com',
+  'x.com',
+  'snapchat.com',
+  'twitch.tv',
+  'pinterest.com',
+  '9gag.com',
+  'imgur.com',
+  'discord.com',
+  'netflix.com',
+  'hotstar.com',
+  'hoichoi.tv',
+  'chorki.com',
+  'primevideo.com',
+  'disneyplus.com',
+  'cricbuzz.com',
+  'espncricinfo.com',
+  'poki.com',
+  'crazygames.com',
+  'chess.com'
 ];
 
 const ADULT_PATTERNS = [
@@ -94,26 +130,53 @@ const ADULT_PATTERNS = [
   /tushy/i
 ];
 
+function hostMatches(host, domain) {
+  return host === domain || host.endsWith('.' + domain);
+}
+
 function isAdultSite(urlStr) {
   try {
     const url = new URL(urlStr);
     const host = url.hostname.toLowerCase();
-
-    // Check safe whitelist first
     for (const s of SAFE_DOMAINS) {
-      if (host === s || host.endsWith('.' + s)) {
-        return false;
-      }
+      if (hostMatches(host, s)) return false;
     }
-
-    // Match against adult heuristics
     for (const pattern of ADULT_PATTERNS) {
-      if (pattern.test(host)) {
-        return true;
-      }
+      if (pattern.test(host)) return true;
     }
-
     return false;
+  } catch (e) {
+    return false;
+  }
+}
+
+function isDistractionSite(urlStr) {
+  try {
+    const url = new URL(urlStr);
+    const host = url.hostname.toLowerCase();
+    for (const d of DISTRACTION_DOMAINS) {
+      if (hostMatches(host, d)) return true;
+    }
+    return false;
+  } catch (e) {
+    return false;
+  }
+}
+
+function isYouTubeBlocked(urlStr) {
+  try {
+    const url = new URL(urlStr);
+    const host = url.hostname.toLowerCase();
+    if (!hostMatches(host, 'youtube.com') && !hostMatches(host, 'youtu.be')) {
+      return false;
+    }
+    const path = url.pathname.toLowerCase();
+    return (
+      path.startsWith('/shorts') ||
+      path.startsWith('/feed/explore') ||
+      path.startsWith('/feed/trending') ||
+      path.startsWith('/gaming')
+    );
   } catch (e) {
     return false;
   }
@@ -122,13 +185,14 @@ function isAdultSite(urlStr) {
 function isFacebookAllowed(urlStr) {
   try {
     const url = new URL(urlStr);
-    if (!url.hostname.includes('facebook.com')) {
-      return true; // Non-facebook URL
+    const host = url.hostname.toLowerCase();
+    if (!hostMatches(host, 'facebook.com')) {
+      return true;
     }
 
     const path = url.pathname.toLowerCase();
 
-    // 1. Allow Login, Authentication, Account Recovery & Checkpoints
+    // 1. Allow authentication & security endpoints
     const authEndpoints = [
       '/login',
       '/checkpoint',
@@ -140,128 +204,90 @@ function isFacebookAllowed(urlStr) {
       '/cookie'
     ];
     for (const ep of authEndpoints) {
-      if (path.startsWith(ep)) {
-        return true;
-      }
+      if (path.startsWith(ep)) return true;
     }
 
-    // 2. Allow essential internal API calls required for loading group posts & videos
-    const apiEndpoints = [
-      '/api/',
-      '/ajax/',
-      '/graphql',
-      '/async/',
-      '/privacy/'
-    ];
+    // 2. Allow internal API endpoints required by allowed group pages
+    const apiEndpoints = ['/api/', '/ajax/', '/graphql', '/async/', '/privacy/'];
     for (const ep of apiEndpoints) {
-      if (path.startsWith(ep)) {
-        return true;
-      }
+      if (path.startsWith(ep)) return true;
     }
 
-    // 3. Strictly allow ONLY the 4 authorized groups
+    // 3. Strictly allow ONLY the 4 authorized study groups
     for (const g of ALLOWED_GROUPS) {
-      if (path.startsWith('/groups/' + g.toLowerCase())) {
+      const prefix = '/groups/' + g.toLowerCase();
+      if (path === prefix || path.startsWith(prefix + '/')) {
         return true;
       }
     }
 
-    // Everything else on Facebook (Home feed, Reels, Watch, other groups, profiles) is FORBIDDEN
     return false;
   } catch (e) {
     return false;
   }
 }
 
-// 1. Intercept navigations before network requests leave
-chrome.webNavigation.onBeforeNavigate.addListener((details) => {
-  if (details.frameId !== 0) return; // Only process main window navigation
-
-  const url = details.url;
-  if (!url || url.startsWith('chrome://') || url.startsWith('chrome-extension://')) {
-    return;
+function evaluateNavigation(urlStr) {
+  if (!urlStr || urlStr.startsWith('chrome://') || urlStr.startsWith('chrome-extension://') || urlStr.startsWith('file://')) {
+    return { action: 'allow' };
   }
-
-  // Intercept Adult & Explicit Sites
-  if (isAdultSite(url)) {
-    chrome.tabs.update(details.tabId, {
-      url: chrome.runtime.getURL('blocked_adult.html?site=' + encodeURIComponent(url))
-    });
-    return;
+  if (isAdultSite(urlStr)) {
+    return { action: 'block_adult', target: 'blocked_adult.html?site=' + encodeURIComponent(urlStr) };
   }
-
-  // Intercept YouTube Shorts
-  if (url.includes('youtube.com/shorts/') || url.includes('youtu.be/shorts/')) {
-    chrome.tabs.update(details.tabId, {
-      url: chrome.runtime.getURL('blocked_shorts.html')
-    });
-    return;
+  if (isYouTubeBlocked(urlStr)) {
+    return { action: 'block_shorts', target: 'blocked_shorts.html' };
   }
+  if (isDistractionSite(urlStr)) {
+    return { action: 'block_distraction', target: 'blocked_shorts.html?site=' + encodeURIComponent(urlStr) };
+  }
+  if (urlStr.toLowerCase().includes('facebook.com') && !isFacebookAllowed(urlStr)) {
+    return { action: 'block_fb', target: 'blocked_fb.html?attempt=' + encodeURIComponent(urlStr) };
+  }
+  return { action: 'allow' };
+}
 
-  // Intercept Facebook Navigations
-  if (url.includes('facebook.com')) {
-    if (!isFacebookAllowed(url)) {
-      chrome.tabs.update(details.tabId, {
-        url: chrome.runtime.getURL('blocked_fb.html?attempt=' + encodeURIComponent(url))
-      });
-      return;
+if (typeof chrome !== 'undefined' && chrome.webNavigation && chrome.tabs) {
+  const handleNav = (details) => {
+    if (details.frameId !== 0) return;
+    const verdict = evaluateNavigation(details.url);
+    if (verdict.action !== 'allow') {
+      chrome.tabs.update(details.tabId, { url: chrome.runtime.getURL(verdict.target) });
     }
-  }
-});
+  };
 
-// 1b. Intercept Single Page App (History API pushState) navigations
-chrome.webNavigation.onHistoryStateUpdated.addListener((details) => {
-  if (details.frameId !== 0) return;
-  const url = details.url;
-  if (!url || url.startsWith('chrome://') || url.startsWith('chrome-extension://')) return;
+  chrome.webNavigation.onBeforeNavigate.addListener(handleNav);
+  chrome.webNavigation.onHistoryStateUpdated.addListener(handleNav);
 
-  if (url.includes('youtube.com/shorts/') || url.includes('youtu.be/shorts/')) {
-    chrome.tabs.update(details.tabId, {
-      url: chrome.runtime.getURL('blocked_shorts.html')
-    });
-    return;
-  }
-
-  if (isAdultSite(url)) {
-    chrome.tabs.update(details.tabId, {
-      url: chrome.runtime.getURL('blocked_adult.html?site=' + encodeURIComponent(url))
-    });
-    return;
-  }
-
-  if (url.includes('facebook.com') && !isFacebookAllowed(url)) {
-    chrome.tabs.update(details.tabId, {
-      url: chrome.runtime.getURL('blocked_fb.html?attempt=' + encodeURIComponent(url))
-    });
-    return;
-  }
-});
-
-// 2. Listen for messages from content scripts
-chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-  if (message.action === 'redirect_blocked_fb') {
-    if (sender.tab && sender.tab.id) {
+  chrome.runtime.onMessage.addListener((message, sender) => {
+    if (!sender.tab || !sender.tab.id) return true;
+    if (message.action === 'redirect_blocked_fb') {
       chrome.tabs.update(sender.tab.id, {
         url: chrome.runtime.getURL('blocked_fb.html?attempt=' + encodeURIComponent(message.url || ''))
       });
-    }
-  } else if (message.action === 'redirect_blocked_shorts') {
-    if (sender.tab && sender.tab.id) {
-      chrome.tabs.update(sender.tab.id, {
-        url: chrome.runtime.getURL('blocked_shorts.html')
-      });
-    }
-  } else if (message.action === 'redirect_blocked_adult') {
-    if (sender.tab && sender.tab.id) {
+    } else if (message.action === 'redirect_blocked_shorts') {
+      chrome.tabs.update(sender.tab.id, { url: chrome.runtime.getURL('blocked_shorts.html') });
+    } else if (message.action === 'redirect_blocked_adult') {
       chrome.tabs.update(sender.tab.id, {
         url: chrome.runtime.getURL('blocked_adult.html?site=' + encodeURIComponent(message.url || ''))
       });
     }
-  }
-  return true;
-});
+    return true;
+  });
 
-// 3. On install or startup, make sure the dashboard is accessible
-chrome.runtime.onInstalled.addListener(() => {
-  console.log('StudyBrowser Guardian Engine 1.2.0 loaded successfully.');
-});
+  chrome.runtime.onInstalled.addListener(() => {
+    console.log('StudyBrowser Guardian Engine 2.0.0 loaded successfully.');
+  });
+}
+
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = {
+    ALLOWED_GROUPS,
+    SAFE_DOMAINS,
+    DISTRACTION_DOMAINS,
+    isAdultSite,
+    isDistractionSite,
+    isYouTubeBlocked,
+    isFacebookAllowed,
+    evaluateNavigation
+  };
+}

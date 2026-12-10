@@ -2,9 +2,7 @@
   {
     "id": 1,
     "priority": 10,
-    "action": {
-      "type": "block"
-    },
+    "action": { "type": "block" },
     "condition": {
       "urlFilter": "||youtube.com/shorts/*",
       "resourceTypes": ["main_frame", "sub_frame", "xmlhttprequest", "other"]
@@ -13,9 +11,7 @@
   {
     "id": 2,
     "priority": 10,
-    "action": {
-      "type": "block"
-    },
+    "action": { "type": "block" },
     "condition": {
       "urlFilter": "||youtu.be/shorts/*",
       "resourceTypes": ["main_frame", "sub_frame", "xmlhttprequest", "other"]
@@ -24,9 +20,7 @@
   {
     "id": 3,
     "priority": 10,
-    "action": {
-      "type": "block"
-    },
+    "action": { "type": "block" },
     "condition": {
       "urlFilter": "||youtube.com/youtubei/v1/reel/*",
       "resourceTypes": ["xmlhttprequest", "other"]
@@ -35,78 +29,118 @@
   {
     "id": 4,
     "priority": 10,
-    "action": {
-      "type": "block"
-    },
+    "action": { "type": "block" },
+    "condition": {
+      "urlFilter": "||youtube.com/feed/trending*",
+      "resourceTypes": ["main_frame", "sub_frame"]
+    }
+  },
+  {
+    "id": 5,
+    "priority": 10,
+    "action": { "type": "block" },
+    "condition": {
+      "urlFilter": "||youtube.com/feed/explore*",
+      "resourceTypes": ["main_frame", "sub_frame"]
+    }
+  },
+  {
+    "id": 6,
+    "priority": 10,
+    "action": { "type": "block" },
     "condition": {
       "urlFilter": "||mmsgram.com/*",
       "resourceTypes": ["main_frame", "sub_frame", "xmlhttprequest", "image", "media", "other"]
     }
   },
   {
-    "id": 5,
+    "id": 7,
     "priority": 10,
-    "action": {
-      "type": "block"
-    },
-    "condition": {
-      "urlFilter": "||banglachotikahinii.com/*",
-      "resourceTypes": ["main_frame", "sub_frame", "xmlhttprequest", "image", "media", "other"]
-    }
-  },
-  {
-    "id": 6,
-    "priority": 10,
-    "action": {
-      "type": "block"
-    },
+    "action": { "type": "block" },
     "condition": {
       "urlFilter": "||banglachoti*/*",
       "resourceTypes": ["main_frame", "sub_frame", "xmlhttprequest", "image", "media", "other"]
     }
   },
   {
-    "id": 7,
+    "id": 8,
     "priority": 10,
-    "action": {
-      "type": "block"
-    },
+    "action": { "type": "block" },
     "condition": {
       "urlFilter": "||desimms*/*",
       "resourceTypes": ["main_frame", "sub_frame", "xmlhttprequest", "image", "media", "other"]
     }
   },
   {
-    "id": 8,
+    "id": 9,
     "priority": 10,
-    "action": {
-      "type": "block"
-    },
+    "action": { "type": "block" },
     "condition": {
       "urlFilter": "||chotikahini*/*",
       "resourceTypes": ["main_frame", "sub_frame", "xmlhttprequest", "image", "media", "other"]
     }
   },
   {
-    "id": 9,
+    "id": 10,
     "priority": 10,
-    "action": {
-      "type": "block"
-    },
+    "action": { "type": "block" },
     "condition": {
       "urlFilter": "||mmsleak*/*",
       "resourceTypes": ["main_frame", "sub_frame", "xmlhttprequest", "image", "media", "other"]
     }
   },
   {
-    "id": 10,
+    "id": 11,
     "priority": 10,
-    "action": {
-      "type": "block"
-    },
+    "action": { "type": "block" },
     "condition": {
       "urlFilter": "||mmsbee*/*",
       "resourceTypes": ["main_frame", "sub_frame", "xmlhttprequest", "image", "media", "other"]
+    }
+  },
+  {
+    "id": 12,
+    "priority": 10,
+    "action": { "type": "block" },
+    "condition": {
+      "urlFilter": "||netflix.com/*",
+      "resourceTypes": ["main_frame", "sub_frame"]
+    }
+  },
+  {
+    "id": 13,
+    "priority": 10,
+    "action": { "type": "block" },
+    "condition": {
+      "urlFilter": "||hoichoi.tv/*",
+      "resourceTypes": ["main_frame", "sub_frame"]
+    }
+  },
+  {
+    "id": 14,
+    "priority": 10,
+    "action": { "type": "block" },
+    "condition": {
+      "urlFilter": "||chorki.com/*",
+      "resourceTypes": ["main_frame", "sub_frame"]
+    }
+  },
+  {
+    "id": 15,
+    "priority": 10,
+    "action": { "type": "block" },
+    "condition": {
+      "urlFilter": "||instagram.com/*",
+      "resourceTypes": ["main_frame", "sub_frame"]
+    }
+  },
+  {
+    "id": 16,
+    "priority": 10,
+    "action": { "type": "block" },
+    "condition": {
+      "urlFilter": "||tiktok.com/*",
+      "resourceTypes": ["main_frame", "sub_frame"]
     }
   }
 ]
