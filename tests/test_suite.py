@@ -309,9 +309,11 @@ class Test4_DaemonSyncAndSelfHealing(unittest.TestCase):
     def test_sync_and_tamper_self_healing(self):
         self.daemon.sync()
 
-        # Verify hosts has all blocks when locked
+        # Verify hosts has BOTH IPv4 (0.0.0.0) and IPv6 (::) blocks when locked
         with open(self.hosts_path) as f:
             hosts = f.read()
+        self.assertIn("0.0.0.0 instagram.com tiktok.com netflix.com", hosts)
+        self.assertIn(":: instagram.com tiktok.com netflix.com", hosts)
         self.assertIn("facebook.com", hosts)
         self.assertIn("reddit.com", hosts)
         self.assertIn("netflix.com", hosts)

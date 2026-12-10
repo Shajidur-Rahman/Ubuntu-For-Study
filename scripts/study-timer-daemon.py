@@ -5,6 +5,7 @@ Self-Healing Watchdog, Root-Enforced Challenge Gate, Local CRX3 Force-Install Se
 Browser Enterprise Policy Guardian, DNS & DoH/DoT Firewall Enforcer, and Commitment Lock.
 """
 import datetime
+import fcntl
 import getpass
 import http.server
 import json
@@ -394,6 +395,17 @@ def enforce_doh_firewall():
 
 def sync(now=None):
     """Synchronize /etc/hosts, Chrome/Brave/Chromium/Firefox policies, DNS, and DoH firewall."""
+    os.makedirs(STATE_DIR, exist_ok=True)
+    lock_path = os.path.join(STATE_DIR, "sync.lock")
+    with open(lock_path, "w", encoding="utf-8") as lock_fh:
+        fcntl.flock(lock_fh, fcntl.LOCK_EX)
+        try:
+            _sync_unlocked(now=now)
+        finally:
+            fcntl.flock(lock_fh, fcntl.LOCK_UN)
+
+
+def _sync_unlocked(now=None):
     fb_unlocked, _ = is_active(FB_TIMESTAMP, now=now)
     reddit_unlocked, _ = is_active(REDDIT_TIMESTAMP, now=now)
 
@@ -427,8 +439,15 @@ def sync(now=None):
 
         _set_immutable(CURRENT_HOSTS, False)
         os.makedirs(os.path.dirname(os.path.abspath(CURRENT_HOSTS)), exist_ok=True)
+        # Emit BOTH IPv4 (0.0.0.0) and IPv6 (::) entries so dual-stack browsers cannot leak over AAAA/IPv6
+        dual_stack_lines = []
+        for line in filtered_lines:
+            dual_stack_lines.append(line)
+            stripped = line.strip()
+            if stripped.startswith("0.0.0.0 ") and stripped != "0.0.0.0 0.0.0.0":
+                dual_stack_lines.append(":: " + stripped[8:] + "\n")
         with open(CURRENT_HOSTS, "w", encoding="utf-8") as f:
-            f.writelines(filtered_lines)
+            f.writelines(dual_stack_lines)
         _set_immutable(CURRENT_HOSTS, True)
 
     # Sync Chromium-based policies (Chrome, Brave, Chromium)
