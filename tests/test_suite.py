@@ -74,7 +74,7 @@ class Test1_CRX3AndServer(unittest.TestCase):
         ext_id = info["extension_id"]
         self.assertEqual(len(ext_id), 32)
         self.assertTrue(all("a" <= ch <= "p" for ch in ext_id))
-        self.assertEqual(info["version"], "2.0.0")
+        self.assertEqual(info["version"], "3.0.0")
 
         # Validate CRX3 binary magic, version, header length, and embedded ZIP
         with open(info["crx_path"], "rb") as fh:
@@ -99,7 +99,7 @@ class Test1_CRX3AndServer(unittest.TestCase):
         with open(info["updates_path"], "r", encoding="utf-8") as fh:
             xml = fh.read()
         self.assertIn(f'appid="{ext_id}"', xml)
-        self.assertIn('version="2.0.0"', xml)
+        self.assertIn('version="3.0.0"', xml)
         self.assertIn("http://127.0.0.1:49152/study-guardian.crx", xml)
 
         # Verify RSA-SHA256 signature cryptographically via OpenSSL
@@ -387,10 +387,17 @@ class Test5_ExtensionJSAndShellSyntax(unittest.TestCase):
         assert.strictEqual(bg.evaluateNavigation('https://www.facebook.com/reel/12345').action, 'block_fb');
         assert.strictEqual(bg.evaluateNavigation('https://www.facebook.com/groups/randommemes/').action, 'block_fb');
 
-        // YouTube Shorts, Trending, Explore, Gaming blocked
+        // YouTube Shorts, Trending, Explore, Gaming & M2 Entertainment searches blocked
         assert.strictEqual(bg.evaluateNavigation('https://www.youtube.com/shorts/xyz').action, 'block_shorts');
         assert.strictEqual(bg.evaluateNavigation('https://www.youtube.com/feed/trending').action, 'block_shorts');
         assert.strictEqual(bg.evaluateNavigation('https://www.youtube.com/gaming').action, 'block_shorts');
+        assert.strictEqual(bg.isYouTubeEntertainmentSearch('https://www.youtube.com/results?search_query=bangla+natok+2026'), true);
+        assert.strictEqual(bg.isYouTubeEntertainmentSearch('https://www.youtube.com/results?search_query=valorant+gameplay+highlights'), true);
+        assert.strictEqual(bg.isYouTubeEntertainmentSearch('https://www.youtube.com/results?search_query=funny+prank+video'), true);
+        // Educational HSC / engineering searches ALWAYS allowed (even if overlapping words)
+        assert.strictEqual(bg.isYouTubeEntertainmentSearch('https://www.youtube.com/results?search_query=hsc+physics+chapter+2+one+shot'), false);
+        assert.strictEqual(bg.isYouTubeEntertainmentSearch('https://www.youtube.com/results?search_query=sirajuddaula+bangla+natok+hsc+lecture'), false);
+        assert.strictEqual(bg.evaluateNavigation('https://www.youtube.com/results?search_query=udvash+higher+math+differentiation').action, 'allow');
 
         // OTT, gaming, social distractions blocked
         assert.strictEqual(bg.evaluateNavigation('https://www.netflix.com/browse').action, 'block_distraction');
@@ -432,6 +439,131 @@ class Test5_ExtensionJSAndShellSyntax(unittest.TestCase):
         for sf in shell_files:
             res = subprocess.run(["bash", "-n", os.path.join(REPO_ROOT, sf)], capture_output=True, text=True)
             self.assertEqual(res.returncode, 0, msg=f"Syntax error in {sf}: {res.stderr}")
+
+        # Validate GNOME 51 top-bar extension metadata & ESM JS syntax
+        gext_dir = os.path.join(REPO_ROOT, "gnome-extension", "chronos-topbar@ubuntu-for-study")
+        with open(os.path.join(gext_dir, "metadata.json"), "r", encoding="utf-8") as f:
+            meta = json.load(f)
+        self.assertIn("51", meta["shell-version"])
+        self.assertEqual(meta["uuid"], "chronos-topbar@ubuntu-for-study")
+
+
+class Test6_V3FortressAndStudyPullModules(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="ufs_v3_")
+        os.environ["STUDY_DRY_RUN"] = "1"
+
+    def tearDown(self):
+        os.environ.pop("STUDY_DRY_RUN", None)
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_m1_rogue_app_detection(self):
+        daemon = _load_daemon({"STUDY_DRY_RUN": "1", "STUDY_STATE_DIR": self.tmp})
+        procs = [
+            (101, "epiphany", "/usr/bin/epiphany"),
+            (102, "solitaire", "/app/bin/solitaire org.gnome.gitlab.wwarner.Solitaire"),
+            (103, "brave", "/usr/bin/brave --load-extension=/usr/share/study-browser/extension"),
+            (104, "python3", "python3 study-timer-daemon.py"),
+            (105, "flatpak", "flatpak run org.gnome.gitlab.wwarner.Solitaire"),
+        ]
+        hits = daemon.find_blocked_processes(procs)
+        hit_pids = {pid for pid, _ in hits}
+        self.assertEqual(hit_pids, {101, 102, 105})
+
+    def test_m4_nuclear_sprint_blocks_youtube_and_records_stats(self):
+        state_dir = os.path.join(self.tmp, "st")
+        hosts = os.path.join(self.tmp, "hosts")
+        master = os.path.join(self.tmp, "hosts.master")
+        pol_root = os.path.join(self.tmp, "root")
+        with open(master, "w") as f:
+            f.write("127.0.0.1 localhost\n0.0.0.0 instagram.com tiktok.com netflix.com\n")
+        daemon = _load_daemon({
+            "STUDY_DRY_RUN": "1",
+            "STUDY_STATE_DIR": state_dir,
+            "STUDY_HOSTS_PATH": hosts,
+            "STUDY_MASTER_HOSTS": master,
+            "STUDY_POLICY_ROOT": pol_root,
+            "STUDY_CRX_DIR": os.path.join(self.tmp, "crx"),
+        })
+        now = time.mktime((2026, 12, 15, 14, 0, 0, 0, 0, -1))
+        daemon.start_sprint(50, now=now)
+        with open(hosts) as f:
+            h = f.read()
+        self.assertIn("0.0.0.0 youtube.com", h)
+        self.assertIn(":: youtube.com", h)
+        with open(daemon.CHROME_POLICY) as f:
+            self.assertIn("*://*.youtube.com/*", json.load(f)["URLBlocklist"])
+        # Cannot start/cancel another sprint while active
+        with self.assertRaises(RuntimeError):
+            daemon.start_sprint(25, now=now + 60)
+        # Recording completion updates focus stats & report
+        study_lockout.record_focus_sprint(50, state_dir=state_dir, now=now + 3000)
+        report = study_lockout.build_discipline_report(state_dir=state_dir, now=now + 3000)
+        self.assertIn("50 min", report)
+
+    def test_m5_sleep_curfew_overnight_wrap(self):
+        # 01:00..05:30 curfew
+        t_0200 = time.mktime((2026, 12, 15, 2, 0, 0, 0, 0, -1))
+        t_0600 = time.mktime((2026, 12, 15, 6, 0, 0, 0, 0, -1))
+        self.assertTrue(study_lockout.is_in_curfew(t_0200, "01:00", "05:30", True))
+        self.assertFalse(study_lockout.is_in_curfew(t_0600, "01:00", "05:30", True))
+        self.assertFalse(study_lockout.is_in_curfew(t_0200, "01:00", "05:30", False))
+        # Midnight wrap 23:30..05:30
+        t_2345 = time.mktime((2026, 12, 15, 23, 45, 0, 0, 0, -1))
+        self.assertTrue(study_lockout.is_in_curfew(t_2345, "23:30", "05:30", True))
+
+    def test_m6_sha256_integrity_seal_and_auto_restore(self):
+        target = os.path.join(self.tmp, "critical.conf")
+        with open(target, "w") as f:
+            f.write("STRICT_STUDY_POLICY=1\n")
+        study_lockout.seal_files([target], state_dir=self.tmp)
+        # Tamper with file
+        with open(target, "w") as f:
+            f.write("HACKED=0\n")
+        repaired = study_lockout.verify_and_heal_sealed_files(state_dir=self.tmp)
+        self.assertEqual(repaired, [target])
+        with open(target) as f:
+            self.assertEqual(f.read(), "STRICT_STUDY_POLICY=1\n")
+
+    def test_m3_m7_chronos_sanitizer_and_live_wallpaper_render(self):
+        spec = importlib.util.spec_from_file_location("chronos_bridge_test", os.path.join(SCRIPTS_DIR, "chronos_bridge.py"))
+        cb = importlib.util.module_from_spec(spec)
+        os.environ["STUDY_CHRONOS_CACHE_DIR"] = self.tmp
+        try:
+            spec.loader.exec_module(cb)
+            raw = {
+                "uid": "SECRET_UID",
+                "email": "secret@example.com",
+                "pinnedCountdown": {"examTitle": "Test Exam do die", "targetDate": "2027-01-03", "daysLeft": 24},
+                "stats": {"level": 22, "totalXp": 10560, "streakDays": 4},
+                "counts": {"slicesOverdue": 0},
+                "todaySlices": [
+                    {"sliceId": "s1", "shortBadge": "CF Ch 4-4", "displayTitle": "Chemistry 1st • অধ্যায় ৪ (৪): রাসায়নিক পরিবর্তন", "isCompleted": False},
+                    {"sliceId": "s2", "shortBadge": "HF Ch 9-5", "displayTitle": "Higher Math 1st • অধ্যায় ৯ (৫): অন্তরীকরণ", "isCompleted": True},
+                ],
+            }
+            snap = cb.sanitize_summary(raw)
+            self.assertNotIn("uid", snap)
+            self.assertNotIn("email", snap)
+            self.assertEqual(snap["todayDone"], 1)
+            self.assertEqual(snap["todayTotal"], 2)
+            with open(os.path.join(self.tmp, "chronos.json"), "w", encoding="utf-8") as f:
+                json.dump(snap, f, ensure_ascii=False)
+
+            # Render M7 wallpaper (SVG -> PNG with Bangla!)
+            res = subprocess.run(
+                [sys.executable, os.path.join(SCRIPTS_DIR, "study-wallpaper"), "--no-apply"],
+                env={**os.environ, "STUDY_CHRONOS_CACHE_DIR": self.tmp, "STUDY_DRY_RUN": "1"},
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(res.returncode, 0, msg=res.stderr)
+            self.assertIn("wallpaper-a.png", res.stdout)
+            png_path = os.path.join(self.tmp, "wallpaper-a.png")
+            self.assertTrue(os.path.isfile(png_path))
+            self.assertGreater(os.path.getsize(png_path), 10_000)
+        finally:
+            os.environ.pop("STUDY_CHRONOS_CACHE_DIR", None)
 
 
 if __name__ == "__main__":

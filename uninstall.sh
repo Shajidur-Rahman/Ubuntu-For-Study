@@ -37,7 +37,7 @@ systemctl daemon-reload
 nft delete table inet study_guard 2>/dev/null || true
 
 # 3. Restore /etc/hosts & remove immutable flags
-chattr -i /etc/hosts /etc/hosts.master /etc/resolv.conf /etc/study-timer/commitment.json 2>/dev/null || true
+chattr -i /etc/hosts /etc/hosts.master /etc/resolv.conf /etc/study-timer/commitment.json /etc/study-timer/integrity.json 2>/dev/null || true
 rm -f /etc/hosts.master
 if [ -f /etc/study-mode-backup/hosts.bak ]; then
     cp /etc/study-mode-backup/hosts.bak /etc/hosts
@@ -73,17 +73,25 @@ done
 rm -f /etc/sudoers.d/study-timer
 rm -f /usr/local/bin/study-timer-daemon /usr/local/bin/study-fb-daemon
 rm -f /usr/local/bin/study-fb /usr/local/bin/study-reddit /usr/local/bin/study-lock
-rm -f /usr/local/bin/toggle-bw /usr/local/bin/focus /usr/local/bin/study-browser
+rm -f /usr/local/bin/toggle-bw /usr/local/bin/focus /usr/local/bin/study-browser /usr/local/bin/chronos-sync /usr/local/bin/study-wallpaper
 rm -f /usr/local/bin/hsc_math_engine.py /usr/local/bin/study_lockout.py /usr/local/bin/build_crx3.py /usr/local/bin/study-screen-listener
 rm -f /usr/local/bin/brave /usr/local/bin/brave-browser /usr/local/bin/brave-browser-stable
 rm -f /usr/local/bin/google-chrome /usr/local/bin/google-chrome-stable
-rm -rf /etc/study-timer /usr/share/study-browser "$TARGET_HOME/.config/study-browser"
+rm -rf /etc/study-timer /usr/share/study-browser "$TARGET_HOME/.config/study-browser" "$TARGET_HOME/.cache/study-os"
+rm -rf "$TARGET_HOME/.local/share/gnome-shell/extensions/chronos-topbar@ubuntu-for-study"
 rm -f /usr/lib/systemd/system-sleep/study-resume-grayscale.sh /lib/systemd/system-sleep/study-resume-grayscale.sh
-rm -f "$TARGET_HOME/.config/systemd/user/study-screen-listener.service"
+rm -f "$TARGET_HOME/.config/systemd/user/study-screen-listener.service" \
+      "$TARGET_HOME/.config/systemd/user/chronos-sync.service" \
+      "$TARGET_HOME/.config/systemd/user/chronos-sync.timer"
 rm -f "$TARGET_HOME/.local/bin/study-screen-listener" "$TARGET_HOME/.local/bin/toggle-bw" \
       "$TARGET_HOME/.local/bin/study-browser" "$TARGET_HOME/.local/bin/focus" \
-      "$TARGET_HOME/.local/bin/study-fb" "$TARGET_HOME/.local/bin/study-reddit" "$TARGET_HOME/.local/bin/study-lock"
-su - "$TARGET_USER" -c "systemctl --user disable --now study-screen-listener.service" 2>/dev/null || true
+      "$TARGET_HOME/.local/bin/study-fb" "$TARGET_HOME/.local/bin/study-reddit" \
+      "$TARGET_HOME/.local/bin/study-lock" "$TARGET_HOME/.local/bin/chronos-sync" "$TARGET_HOME/.local/bin/study-wallpaper"
+if [ -f "$TARGET_HOME/.bashrc" ]; then
+    sed -i '/# UBUNTU-FOR-STUDY-BANNER/,+1d' "$TARGET_HOME/.bashrc" 2>/dev/null || true
+fi
+su - "$TARGET_USER" -c "systemctl --user disable --now study-screen-listener.service chronos-sync.timer" 2>/dev/null || true
+su - "$TARGET_USER" -c "gnome-extensions disable chronos-topbar@ubuntu-for-study" 2>/dev/null || true
 su - "$TARGET_USER" -c "systemctl --user daemon-reload" 2>/dev/null || true
 
 # 7. Restore Native Color & GNOME Desktop Defaults

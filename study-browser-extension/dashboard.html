@@ -2,70 +2,89 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <title>StudyBrowser v2.0 • HSC Command Center</title>
+  <title>StudyBrowser v3.0 • Live HSC Command Center</title>
   <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; }
-    body { background: #0d1017; color: #e2e8f0; min-height: 100vh; display: flex; flex-direction: column; align-items: center; padding: 32px 20px; }
-    .container { max-width: 980px; width: 100%; }
-    .hero { display: grid; grid-template-columns: 1.4fr 1fr; gap: 18px; margin-bottom: 28px; }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Noto Sans Bengali", "Segoe UI", Roboto, Arial, sans-serif; }
+    body { background: #0c0f15; color: #e2e8f0; min-height: 100vh; display: flex; flex-direction: column; align-items: center; padding: 28px 20px; }
+    .container { max-width: 1000px; width: 100%; }
+    .hero { display: grid; grid-template-columns: 1.45fr 1fr; gap: 16px; margin-bottom: 20px; }
     @media (max-width: 720px) { .hero { grid-template-columns: 1fr; } }
-    .panel { background: #161b26; border: 1px solid #273043; border-radius: 14px; padding: 22px; }
-    .hero-main h1 { font-size: 1.85rem; color: #fff; margin-bottom: 6px; }
-    .hero-main p { color: #94a3b8; font-size: 0.94rem; margin-bottom: 14px; }
+    .panel { background: #151a24; border: 1px solid #263042; border-radius: 14px; padding: 20px; }
+    .hero-main h1 { font-size: 1.75rem; color: #fff; margin-bottom: 6px; }
+    .hero-main p { color: #94a3b8; font-size: 0.92rem; margin-bottom: 12px; }
     .badges { display: flex; gap: 8px; flex-wrap: wrap; }
-    .badge { font-size: 0.76rem; font-weight: 600; padding: 5px 11px; border-radius: 999px; border: 1px solid #334155; background: #1e2433; color: #cbd5e1; }
+    .badge { font-size: 0.74rem; font-weight: 600; padding: 4px 10px; border-radius: 999px; border: 1px solid #334155; background: #1e2433; color: #cbd5e1; }
     .badge.green { border-color: #059669; color: #34d399; background: rgba(5,150,105,0.12); }
     .badge.red { border-color: #dc2626; color: #f87171; background: rgba(220,38,38,0.12); }
-    .countdown-box { display: flex; flex-direction: column; justify-content: space-between; text-align: center; background: linear-gradient(135deg, #171f33 0%, #141926 100%); border-color: #2f436b; }
-    .cd-label { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 1px; color: #93c5fd; font-weight: 700; }
-    .cd-days { font-size: 2.9rem; font-weight: 800; color: #ffffff; line-height: 1.1; margin: 6px 0; }
-    .cd-sub { font-size: 0.82rem; color: #94a3b8; }
-    .pomo { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin-bottom: 28px; }
-    .pomo-time { font-size: 1.7rem; font-weight: 800; font-variant-numeric: tabular-nums; color: #fff; min-width: 90px; }
+    .countdown-box { display: flex; flex-direction: column; justify-content: center; text-align: center; background: linear-gradient(135deg, #161f33 0%, #131824 100%); border-color: #2f436b; }
+    .cd-label { font-size: 0.76rem; text-transform: uppercase; letter-spacing: 1px; color: #93c5fd; font-weight: 700; }
+    .cd-days { font-size: 2.8rem; font-weight: 800; color: #fff; line-height: 1.1; margin: 5px 0; }
+    .cd-sub { font-size: 0.8rem; color: #94a3b8; }
+    .chronos-live { margin-bottom: 22px; border-color: #2c3e5a; }
+    .cl-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+    .progress-wrap { background: #1f2737; border-radius: 999px; height: 9px; overflow: hidden; margin-bottom: 14px; }
+    .progress-bar { background: linear-gradient(90deg, #38bdf8, #34d399); height: 100%; width: 0%; transition: width 0.4s ease; }
+    .slice-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 8px; }
+    .slice-item { display: flex; align-items: center; gap: 10px; background: #1b2230; border: 1px solid #283347; border-radius: 9px; padding: 10px 12px; font-size: 0.85rem; }
+    .slice-item.done { opacity: 0.55; text-decoration: line-through; }
+    .slice-item.next { border-color: #60a5fa; background: #1d273b; }
+    .pomo { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin-bottom: 24px; }
+    .pomo-time { font-size: 1.65rem; font-weight: 800; font-variant-numeric: tabular-nums; color: #fff; min-width: 86px; }
     .pomo-btns { display: flex; gap: 8px; flex-wrap: wrap; }
-    button { background: #232c40; border: 1px solid #384664; color: #e2e8f0; padding: 8px 14px; border-radius: 8px; cursor: pointer; font-size: 0.84rem; font-weight: 600; }
+    button { background: #232c40; border: 1px solid #384664; color: #e2e8f0; padding: 7px 13px; border-radius: 8px; cursor: pointer; font-size: 0.82rem; font-weight: 600; }
     button:hover { border-color: #60a5fa; color: #fff; }
     button.primary { background: #2563eb; border-color: #3b82f6; color: #fff; }
-    .section-title { font-size: 0.88rem; text-transform: uppercase; letter-spacing: 1px; color: #64748b; margin-bottom: 14px; font-weight: 700; }
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 16px; margin-bottom: 28px; }
-    .card { background: #161b26; border: 1px solid #273043; border-radius: 12px; padding: 20px; text-decoration: none; color: inherit; display: flex; flex-direction: column; justify-content: space-between; transition: transform 0.15s ease, border-color 0.15s ease; }
+    .section-title { font-size: 0.84rem; text-transform: uppercase; letter-spacing: 1px; color: #64748b; margin-bottom: 12px; font-weight: 700; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 14px; margin-bottom: 24px; }
+    .card { background: #151a24; border: 1px solid #263042; border-radius: 12px; padding: 18px; text-decoration: none; color: inherit; display: flex; flex-direction: column; justify-content: space-between; transition: transform 0.15s ease, border-color 0.15s ease; }
     .card:hover { transform: translateY(-2px); border-color: #3b82f6; }
     .card.chronos { background: linear-gradient(135deg, #132530 0%, #151b29 100%); border-color: #0e7490; }
-    .card.chronos:hover { border-color: #22d3ee; }
     .card.yt { background: linear-gradient(135deg, #211722 0%, #161b26 100%); border-color: #4c2334; }
-    .card.yt:hover { border-color: #ef4444; }
-    .card-icon { font-size: 1.7rem; margin-bottom: 10px; }
-    .card-title { font-size: 1.08rem; font-weight: 700; color: #f8fafc; margin-bottom: 6px; }
-    .card-desc { font-size: 0.85rem; color: #94a3b8; line-height: 1.45; margin-bottom: 14px; }
-    .card-footer { display: flex; align-items: center; justify-content: space-between; border-top: 1px solid #232b3d; padding-top: 12px; }
-    .tag { font-size: 0.74rem; font-weight: 600; padding: 3px 8px; border-radius: 6px; background: #212a3d; color: #93c5fd; }
-    .btn-link { font-size: 0.82rem; font-weight: 600; color: #60a5fa; }
-    .footer-note { text-align: center; font-size: 0.8rem; color: #64748b; margin-top: 10px; }
+    .card-title { font-size: 1.04rem; font-weight: 700; color: #f8fafc; margin-bottom: 5px; }
+    .card-desc { font-size: 0.83rem; color: #94a3b8; line-height: 1.4; margin-bottom: 12px; }
+    .card-footer { display: flex; align-items: center; justify-content: space-between; border-top: 1px solid #232b3d; padding-top: 10px; }
+    .tag { font-size: 0.72rem; font-weight: 600; padding: 3px 8px; border-radius: 6px; background: #212a3d; color: #93c5fd; }
+    .btn-link { font-size: 0.8rem; font-weight: 600; color: #60a5fa; }
+    .footer-note { text-align: center; font-size: 0.78rem; color: #64748b; margin-top: 6px; }
   </style>
 </head>
 <body>
   <div class="container">
     <div class="hero">
       <div class="panel hero-main">
-        <h1>🎓 HSC Fortress Study Portal</h1>
-        <p>One slice at a time. Zero Shorts • Zero Feeds • Zero OTT • Zero Distractions</p>
+        <h1>🎓 HSC Fortress Study OS v3.0</h1>
+        <p>One slice at a time. Top 10 is built in focused 25-minute blocks.</p>
         <div class="badges">
-          <span class="badge green">● Fortress v2.0 Active</span>
-          <span class="badge red">✕ Shorts &amp; Feeds Erased</span>
-          <span class="badge green">✓ 4 Study Groups Only</span>
+          <span class="badge green">● Fortress v3.0 Active</span>
+          <span class="badge red">✕ Shorts, Comments &amp; OTT Blocked</span>
+          <span class="badge green" id="streakBadge">🔥 Syncing Chronos...</span>
         </div>
       </div>
       <div class="panel countdown-box">
-        <div class="cd-label">🎯 Target Exam Countdown</div>
+        <div class="cd-label" id="cdTitle">🎯 HSC Test Exam Countdown</div>
         <div class="cd-days" id="cdDays">-- days</div>
         <div class="cd-sub" id="cdDate">Target: 2027-01-03</div>
       </div>
     </div>
 
+    <div class="panel chronos-live" id="chronosPanel">
+      <div class="cl-header">
+        <div>
+          <div class="section-title" style="margin-bottom:2px;" id="clTitle">📋 Today's Chronos Study Slices</div>
+          <div class="cd-sub" id="clSub">Reading ultra-frugal local cache (0 Firebase reads)</div>
+        </div>
+        <a href="https://to-do-task-842bb.web.app" class="btn-link" style="text-decoration:none;background:#1e3a5f;padding:7px 13px;border-radius:8px;color:#93c5fd;">Open Chronos Studio →</a>
+      </div>
+      <div class="progress-wrap"><div class="progress-bar" id="clBar"></div></div>
+      <div class="slice-list" id="sliceList">
+        <div class="slice-item">Loading your local Chronos slices...</div>
+      </div>
+    </div>
+
     <div class="panel pomo">
       <div>
-        <div class="section-title" style="margin-bottom:4px;">⏱️ Deep Focus Pomodoro</div>
-        <div class="cd-sub" id="pomoStatus">Pick one Chronos slice and lock in.</div>
+        <div class="section-title" style="margin-bottom:3px;">⏱️ Focus Pomodoro</div>
+        <div class="cd-sub" id="pomoStatus">Pick the highlighted slice above and start.</div>
       </div>
       <div class="pomo-time" id="pomoDisplay">25:00</div>
       <div class="pomo-btns">
@@ -76,113 +95,110 @@
       </div>
     </div>
 
-    <div class="section-title">⚡ Primary Study Launchpad</div>
+    <div class="section-title">⚡ Study Launchpad &amp; Authorized Groups</div>
     <div class="grid">
       <a href="https://to-do-task-842bb.web.app" class="card chronos">
         <div>
-          <div class="card-icon">⏳</div>
-          <div class="card-title">Chronos HSC Smart Study Engine</div>
-          <div class="card-desc">Open your live study slices, track daily chapter targets, XP streak, and exam countdown synced with your phone.</div>
+          <div class="card-title">⏳ Chronos HSC Web Studio</div>
+          <div class="card-desc">Tick completed slices, track problems solved, and sync live to your phone.</div>
         </div>
-        <div class="card-footer">
-          <span class="tag" style="color:#67e8f9;">Daily Slices</span>
-          <span class="btn-link" style="color:#22d3ee;">Open Chronos →</span>
-        </div>
+        <div class="card-footer"><span class="tag" style="color:#67e8f9;">Live Sync</span><span class="btn-link" style="color:#22d3ee;">Open →</span></div>
       </a>
-
       <a href="https://www.youtube.com/" class="card yt">
         <div>
-          <div class="card-icon">📺</div>
-          <div class="card-title">YouTube Lectures (Strict Mode)</div>
-          <div class="card-desc">Search educational lectures only. Homepage recommendations, Shorts, Trending, and sidebars are stripped automatically.</div>
+          <div class="card-title">📺 YouTube Lectures (Study-Only)</div>
+          <div class="card-desc">Shorts, recommendations, comments, end-cards, and entertainment searches blocked.</div>
         </div>
-        <div class="card-footer">
-          <span class="tag" style="color:#fca5a5;">No Shorts • No Feed</span>
-          <span class="btn-link" style="color:#f87171;">Search Lectures →</span>
-        </div>
+        <div class="card-footer"><span class="tag" style="color:#fca5a5;">Study Mode</span><span class="btn-link" style="color:#f87171;">Search →</span></div>
       </a>
-    </div>
-
-    <div class="section-title">📘 Authorized Facebook Study Groups</div>
-    <div class="grid">
       <a href="https://www.facebook.com/groups/fabzoology27/" class="card">
-        <div>
-          <div class="card-icon">🧬</div>
-          <div class="card-title">FAB Zoology 27</div>
-          <div class="card-desc">HSC Biology 2nd Paper (Zoology) lectures, notices, and resources.</div>
-        </div>
+        <div><div class="card-title">🧬 FAB Zoology 27</div><div class="card-desc">HSC Biology 2nd Paper group.</div></div>
         <div class="card-footer"><span class="tag">fabzoology27</span><span class="btn-link">Open →</span></div>
       </a>
-
       <a href="https://www.facebook.com/groups/fabbotany27/" class="card">
-        <div>
-          <div class="card-icon">🌿</div>
-          <div class="card-title">FAB Botany 27</div>
-          <div class="card-desc">HSC Biology 1st Paper (Botany) lectures, assignments, and materials.</div>
-        </div>
+        <div><div class="card-title">🌿 FAB Botany 27</div><div class="card-desc">HSC Biology 1st Paper group.</div></div>
         <div class="card-footer"><span class="tag">fabbotany27</span><span class="btn-link">Open →</span></div>
       </a>
-
       <a href="https://www.facebook.com/groups/1612120089807832/" class="card">
-        <div>
-          <div class="card-icon">📐</div>
-          <div class="card-title">Academic Study Group</div>
-          <div class="card-desc">HSC Higher Mathematics and science problem-solving archives.</div>
-        </div>
-        <div class="card-footer"><span class="tag">ID: 1612120089807832</span><span class="btn-link">Open →</span></div>
+        <div><div class="card-title">📐 Academic Study Group</div><div class="card-desc">HSC Higher Math &amp; sciences.</div></div>
+        <div class="card-footer"><span class="tag">1612120089807832</span><span class="btn-link">Open →</span></div>
       </a>
-
       <a href="https://www.facebook.com/groups/saikatvaisengineeringchemistryhsc26/" class="card">
-        <div>
-          <div class="card-icon">🧪</div>
-          <div class="card-title">Engineering Chemistry (HSC 26)</div>
-          <div class="card-desc">Saikat Bhai's Engineering &amp; HSC Chemistry classes and problem sets.</div>
-        </div>
-        <div class="card-footer"><span class="tag">saikatvais...hsc26</span><span class="btn-link">Open →</span></div>
+        <div><div class="card-title">🧪 Engineering Chemistry (HSC 26)</div><div class="card-desc">Saikat Bhai's Chemistry lectures.</div></div>
+        <div class="card-footer"><span class="tag">Chemistry</span><span class="btn-link">Open →</span></div>
       </a>
     </div>
 
     <div class="footer-note">
-      Protected by Ubuntu-For-Study v2.0 (Fortress Edition). Check status anytime via <code>study-lock status</code>.
+      Ubuntu-For-Study v3.0 • Terminal: <code>study-lock status</code> • <code>study-lock sprint 50</code> • <code>study-lock report</code>
     </div>
   </div>
 
   <script>
     (function () {
-      const TARGET = '2027-01-03';
-      const now = new Date();
-      const targetDate = new Date(TARGET + 'T09:00:00');
-      const days = Math.max(0, Math.ceil((targetDate - now) / (1000 * 60 * 60 * 24)));
-      document.getElementById('cdDays').textContent = days + (days === 1 ? ' day' : ' days');
-      document.getElementById('cdDate').textContent = 'HSC Test Exam Target: ' + TARGET;
+      const renderCountdown = (targetStr, title) => {
+        const now = new Date();
+        const target = new Date(targetStr + 'T09:00:00');
+        const days = Math.max(0, Math.ceil((target - now) / (1000 * 60 * 60 * 24)));
+        document.getElementById('cdDays').textContent = days + (days === 1 ? ' day' : ' days');
+        document.getElementById('cdDate').textContent = 'Target: ' + targetStr;
+        if (title) document.getElementById('cdTitle').textContent = '🎯 ' + title;
+      };
+      renderCountdown('2027-01-03', 'HSC Test Exam');
 
-      let remaining = 25 * 60;
-      let timer = null;
+      fetch('http://127.0.0.1:49152/chronos.json', { cache: 'no-store' })
+        .then(r => r.ok ? r.json() : null)
+        .then(data => {
+          if (!data) throw new Error('no data');
+          renderCountdown(data.targetDate || '2027-01-03', data.examTitle || 'HSC Test Exam');
+          document.getElementById('streakBadge').textContent =
+            '🔥 Lv ' + (data.level || 1) + ' • ' + (data.streakDays || 0) + 'd streak';
+          const label = data.previewDate ? ('Upcoming (' + data.previewDate + ')') : "Today's Chronos Slices";
+          document.getElementById('clTitle').textContent =
+            '📋 ' + label + ' — ' + (data.todayDone || 0) + '/' + (data.todayTotal || 0) + ' Done';
+          document.getElementById('clSub').textContent =
+            'Cached at ' + (data.updatedAtIso || 'local') + ' (0 Firebase reads per tab)';
+          const pct = data.todayTotal ? Math.round((data.todayDone / data.todayTotal) * 100) : 0;
+          document.getElementById('clBar').style.width = pct + '%';
+
+          const list = document.getElementById('sliceList');
+          list.innerHTML = '';
+          let markedNext = false;
+          (data.slices || []).forEach(s => {
+            const div = document.createElement('div');
+            let cls = 'slice-item';
+            if (s.isCompleted) cls += ' done';
+            else if (!markedNext) { cls += ' next'; markedNext = true; }
+            div.className = cls;
+            div.textContent = (s.isCompleted ? '✓ ' : (cls.includes('next') ? '▶ ' : '☐ ')) + s.displayTitle;
+            list.appendChild(div);
+          });
+          if (!list.children.length) {
+            list.innerHTML = '<div class="slice-item">🎉 No pending slices scheduled right now!</div>';
+          }
+        })
+        .catch(() => {
+          document.getElementById('streakBadge').textContent = '⏳ Local Study Mode';
+          document.getElementById('sliceList').innerHTML =
+            '<div class="slice-item">Open Chronos Studio to view your live slices, or run <code>study-lock refresh</code>.</div>';
+        });
+
+      let remaining = 25 * 60, timer = null;
       const disp = document.getElementById('pomoDisplay');
       const status = document.getElementById('pomoStatus');
       const render = () => {
-        const m = String(Math.floor(remaining / 60)).padStart(2, '0');
-        const s = String(remaining % 60).padStart(2, '0');
-        disp.textContent = m + ':' + s;
+        disp.textContent = String(Math.floor(remaining / 60)).padStart(2, '0') + ':' + String(remaining % 60).padStart(2, '0');
       };
-      const setMins = (mins) => {
-        clearInterval(timer); timer = null;
-        remaining = mins * 60;
-        status.textContent = 'Ready for ' + mins + ' minutes of uninterrupted focus.';
-        render();
-      };
+      const setMins = (m) => { clearInterval(timer); timer = null; remaining = m * 60; status.textContent = 'Ready for ' + m + 'm focus.'; render(); };
       document.getElementById('btn25').onclick = () => setMins(25);
       document.getElementById('btn50').onclick = () => setMins(50);
       document.getElementById('btnPause').onclick = () => { clearInterval(timer); timer = null; status.textContent = 'Paused.'; };
       document.getElementById('btnStart').onclick = () => {
         if (timer) return;
-        status.textContent = 'Deep focus in progress — stay on one slice!';
+        status.textContent = 'Deep focus running — stay on one slice!';
         timer = setInterval(() => {
           remaining--;
-          if (remaining <= 0) {
-            clearInterval(timer); timer = null; remaining = 0;
-            status.textContent = '🎉 Session complete! Take a 5-minute water/stretch break.';
-          }
+          if (remaining <= 0) { clearInterval(timer); timer = null; remaining = 0; status.textContent = '🎉 Session complete! Take a 5-min break.'; }
           render();
         }, 1000);
       };

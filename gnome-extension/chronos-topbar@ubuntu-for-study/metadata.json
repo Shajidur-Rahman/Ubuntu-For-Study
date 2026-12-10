@@ -1,0 +1,8 @@
+{
+  "uuid": "chronos-topbar@ubuntu-for-study",
+  "name": "Chronos HSC Top-Bar Study Ticker",
+  "description": "Always-visible HSC exam countdown and today's Chronos study slices in the GNOME top bar (0 Firebase reads — uses local cache).",
+  "shell-version": ["45", "46", "47", "48", "49", "50", "51"],
+  "version": 1,
+  "url": "https://github.com/Shajidur-Rahman/Ubuntu-For-Study"
+}

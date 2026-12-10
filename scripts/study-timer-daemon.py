@@ -1,8 +1,12 @@
 #!/usr/bin/env python3
 """
-Ubuntu-For-Study v2.0 (Fortress Edition — Arch + Ubuntu)
-Self-Healing Watchdog, Root-Enforced Challenge Gate, Local CRX3 Force-Install Server,
-Browser Enterprise Policy Guardian, DNS & DoH/DoT Firewall Enforcer, and Commitment Lock.
+Ubuntu-For-Study v3.0 (Fortress + HSC Study OS — Arch Linux & Ubuntu GNOME)
+- Self-Healing Watchdog + Local CRX3/Chronos HTTP Server (127.0.0.1:49152)
+- M1: Rogue Browser & Game Process Guard (epiphany, solitaire, steam, etc.)
+- M4: Nuclear Exam Sprint Mode (hard-timed YouTube block + DND + focus stats)
+- M5: Late-Night Sleep Curfew Guard (configurable bedtime lock)
+- M6: SHA-256 Anti-Tamper Integrity Seal + 7-Day Discipline Scorecard
+- Root-Enforced Challenge Gate, Dual-Stack IPv4/IPv6 Hosts, Family DNS & DoH Firewall
 """
 import datetime
 import fcntl
@@ -12,6 +16,7 @@ import json
 import os
 import pwd
 import re
+import signal
 import socketserver
 import subprocess
 import sys
@@ -25,7 +30,6 @@ if SCRIPT_DIR not in sys.path:
 from hsc_math_engine import get_hsc_problem
 import study_lockout
 
-# Configurable paths (environment overrides enable 100% isolated automated testing)
 DRY_RUN = os.environ.get("STUDY_DRY_RUN") == "1"
 STATE_DIR = os.environ.get("STUDY_STATE_DIR", "/etc/study-timer")
 MASTER_HOSTS = os.environ.get("STUDY_MASTER_HOSTS", "/etc/hosts.master")
@@ -51,11 +55,29 @@ except OSError:
 FB_TIMESTAMP = os.path.join(STATE_DIR, "fb.timestamp")
 REDDIT_TIMESTAMP = os.path.join(STATE_DIR, "reddit.timestamp")
 CLASS_MODE_TIMESTAMP = os.path.join(STATE_DIR, "class_mode.timestamp")
+SPRINT_TIMESTAMP = os.path.join(STATE_DIR, "sprint.timestamp")
 
 HARD_MAX_UNLOCK_MINUTES = 14
 HARD_MAX_CLASS_MODE_MINUTES = 90
+SPRINT_MIN_MINUTES = 15
+SPRINT_MAX_MINUTES = 180
 
-# Known unfiltered public DoH bypass IPs (blocked on TCP/UDP 443 & 853 via firewall)
+# M1: Unguarded secondary browsers & games terminated by watchdog
+BLOCKED_APP_NAMES = {
+    "epiphany",
+    "epiphany-browser",
+    "falkon",
+    "midori",
+    "konqueror",
+    "tor-browser",
+    "solitaire",
+    "aisleriot",
+    "steam",
+    "lutris",
+    "retroarch",
+    "minecraft-launcher",
+}
+
 BYPASS_DOH_IPS = [
     "8.8.8.8",
     "8.8.4.4",
@@ -66,13 +88,26 @@ BYPASS_DOH_IPS = [
 ]
 
 FAMILY_DNS_SERVERS = [
-    "1.1.1.3",          # Cloudflare Family (Malware + Adult)
+    "1.1.1.3",          # Cloudflare Family
     "185.228.168.168",  # CleanBrowsing Family
     "94.140.14.15",     # AdGuard Family
 ]
 
+YOUTUBE_DOMAINS = [
+    "youtube.com",
+    "www.youtube.com",
+    "m.youtube.com",
+    "youtu.be",
+    "music.youtube.com",
+]
+
+YOUTUBE_BLOCK_URLS = [
+    "*://*.youtube.com/*",
+    "*://*.youtu.be/*",
+]
+
 BASE_BLOCKED_URLS = [
-    # Social & Addictive Short-Form Feeds
+    # Social & Short-Form
     "*://*.instagram.com/*",
     "*://*.threads.net/*",
     "*://*.tiktok.com/*",
@@ -84,7 +119,7 @@ BASE_BLOCKED_URLS = [
     "*://*.9gag.com/*",
     "*://*.imgur.com/*",
     "*://*.discord.com/*",
-    # OTT Entertainment & Sports/Gaming Time-Wasters
+    # OTT, Sports & Gaming
     "*://*.netflix.com/*",
     "*://*.hotstar.com/*",
     "*://*.hoichoi.tv/*",
@@ -96,7 +131,7 @@ BASE_BLOCKED_URLS = [
     "*://*.poki.com/*",
     "*://*.crazygames.com/*",
     "*://*.chess.com/*",
-    # YouTube Distraction Surfaces (Shorts, Trending, Explore, Gaming)
+    # YouTube Distraction Surfaces
     "*://*.youtube.com/shorts/*",
     "*://*.youtu.be/shorts/*",
     "*://youtube.com/shorts/*",
@@ -105,7 +140,7 @@ BASE_BLOCKED_URLS = [
     "*://*.youtube.com/feed/explore*",
     "*://*.youtube.com/feed/trending*",
     "*://*.youtube.com/gaming*",
-    # Regional & South Asian Adult/Leak Networks
+    # Regional & Adult
     "*://*mmsgram*/*",
     "*://*mmsleak*/*",
     "*://*mmsbee*/*",
@@ -116,7 +151,6 @@ BASE_BLOCKED_URLS = [
     "*://*desisex*/*",
     "*://*bhabhi*/*",
     "*://*antarchoti*/*",
-    # Global Adult Tubes, Webcams & OnlyFans Leaks
     "*://*porn*/*",
     "*://*xxx*/*",
     "*://*xnxx*/*",
@@ -163,10 +197,7 @@ BASE_BLOCKED_URLS = [
     "*://*.facebook.com/*",
 ]
 
-REDDIT_BLOCK_URLS = [
-    "*://*.reddit.com/*",
-    "*://*.redd.it/*",
-]
+REDDIT_BLOCK_URLS = ["*://*.reddit.com/*", "*://*.redd.it/*"]
 
 UNIFIED_ALLOWLIST = [
     "https://www.facebook.com/groups/fabzoology27/*",
@@ -223,7 +254,6 @@ def _set_immutable(path, enable):
 
 
 def get_desktop_user_info():
-    """Dynamically determine active graphical desktop user and UID."""
     try:
         res = subprocess.run(["loginctl", "list-sessions", "--no-legend"], capture_output=True, text=True)
         for line in res.stdout.strip().splitlines():
@@ -234,18 +264,15 @@ def get_desktop_user_info():
                     return user, uid
     except Exception:
         pass
-
     sudo_user = os.environ.get("SUDO_USER")
     if sudo_user and sudo_user != "root":
         try:
             return sudo_user, str(pwd.getpwnam(sudo_user).pw_uid)
         except Exception:
             pass
-
     for p in pwd.getpwall():
         if 1000 <= p.pw_uid < 60000 and os.path.exists(p.pw_dir):
             return p.pw_name, str(p.pw_uid)
-
     return "danbrown", "1000"
 
 
@@ -263,7 +290,6 @@ def get_extension_id():
 
 
 def is_active(ts_file, now=None):
-    """Checks if a timestamp unlock/window is currently active."""
     if not os.path.exists(ts_file):
         return False, 0
     try:
@@ -271,8 +297,7 @@ def is_active(ts_file, now=None):
             lines = [l.strip() for l in f if l.strip()]
         if len(lines) < 2:
             return False, 0
-        start = int(lines[0])
-        dur = int(lines[1])
+        start, dur = int(lines[0]), int(lines[1])
         cur = int(now if now is not None else time.time())
         rem = (start + dur) - cur
         return (rem > 0), max(0, rem)
@@ -280,11 +305,92 @@ def is_active(ts_file, now=None):
         return False, 0
 
 
-def build_chromium_policy(reddit_unlocked=False, ext_id=None, port=CRX_PORT):
+def _read_duration_mins(ts_file):
+    try:
+        with open(ts_file, "r", encoding="utf-8") as f:
+            lines = [l.strip() for l in f if l.strip()]
+        if len(lines) >= 2:
+            return max(1, int(lines[1]) // 60)
+    except Exception:
+        pass
+    return 25
+
+
+# =============================================================================
+# M1: ROGUE BROWSER & GAME PROCESS GUARD
+# =============================================================================
+
+def find_blocked_processes(proc_entries, blocklist=BLOCKED_APP_NAMES):
+    """
+    Pure helper: given list of (pid, comm, cmdline_lower), return [(pid, matched_name)].
+    Matches exact executable comm OR flatpak app tokens (e.g. org.gnome.gitlab.wwarner.Solitaire).
+    """
+    hits = []
+    for pid, comm, cmdline in proc_entries:
+        c_low = (comm or "").strip().lower()
+        cmd_low = (cmdline or "").lower()
+        matched = None
+        if c_low in blocklist:
+            matched = c_low
+        else:
+            for name in blocklist:
+                # Match exact token or Flatpak reverse-DNS suffix (e.g. ".solitaire")
+                if f".{name}" in cmd_low or f"/{name}" in cmd_low:
+                    matched = name
+                    break
+        if matched:
+            hits.append((pid, matched))
+    return hits
+
+
+def enforce_app_blocklist():
+    """Scan /proc for blocked unguarded browsers/games and terminate them cleanly."""
+    if DRY_RUN:
+        return []
+    entries = []
+    for entry in os.listdir("/proc"):
+        if not entry.isdigit():
+            continue
+        pid = int(entry)
+        try:
+            with open(f"/proc/{pid}/comm", "r", encoding="utf-8", errors="ignore") as f:
+                comm = f.read().strip()
+            with open(f"/proc/{pid}/cmdline", "rb") as f:
+                cmdline = f.read().replace(b"\x00", b" ").decode("utf-8", errors="ignore")
+            entries.append((pid, comm, cmdline))
+        except OSError:
+            continue
+
+    hits = find_blocked_processes(entries)
+    terminated = []
+    for pid, name in hits:
+        try:
+            os.kill(pid, signal.SIGTERM)
+            terminated.append(name)
+        except OSError:
+            pass
+    if terminated:
+        uniq = sorted(set(terminated))
+        study_lockout.audit_log("APP_BLOCKED", ", ".join(uniq), state_dir=STATE_DIR)
+        notify_user(
+            "Distraction App Blocked",
+            f"Closed {', '.join(uniq)}. Use StudyBrowser / Chrome / Brave for studying!",
+            urgency="critical",
+        )
+    return terminated
+
+
+# =============================================================================
+# POLICY & NETWORK SYNC (Dual-Stack IPv4/IPv6 + Sprint/Curfew YouTube Lock)
+# =============================================================================
+
+def build_chromium_policy(reddit_unlocked=False, block_youtube=False, ext_id=None, port=CRX_PORT):
     ext_id = ext_id or get_extension_id()
     blocklist = list(BASE_BLOCKED_URLS)
     if not reddit_unlocked:
         blocklist.extend(REDDIT_BLOCK_URLS)
+    if block_youtube:
+        blocklist.extend(YOUTUBE_BLOCK_URLS)
     return {
         "IncognitoModeAvailability": 1,
         "ForceGoogleSafeSearch": True,
@@ -306,10 +412,12 @@ def build_chromium_policy(reddit_unlocked=False, ext_id=None, port=CRX_PORT):
     }
 
 
-def build_firefox_policy(reddit_unlocked=False):
+def build_firefox_policy(reddit_unlocked=False, block_youtube=False):
     blocklist = list(BASE_BLOCKED_URLS)
     if not reddit_unlocked:
         blocklist.extend(REDDIT_BLOCK_URLS)
+    if block_youtube:
+        blocklist.extend(YOUTUBE_BLOCK_URLS)
     return {
         "policies": {
             "DisablePrivateBrowsing": True,
@@ -317,21 +425,15 @@ def build_firefox_policy(reddit_unlocked=False):
             "Homepage": {"URL": "https://to-do-task-842bb.web.app", "StartPage": "homepage"},
             "NewTabPage": False,
             "DNSOverHTTPS": {"Enabled": False, "Locked": True},
-            "WebsiteFilter": {
-                "Block": blocklist,
-                "Exceptions": list(UNIFIED_ALLOWLIST),
-            },
+            "WebsiteFilter": {"Block": blocklist, "Exceptions": list(UNIFIED_ALLOWLIST)},
         }
     }
 
 
 def enforce_dns():
-    """Enforce Family DNS cleanly on BOTH systemd-resolved (Ubuntu) and NetworkManager (Arch)."""
     if DRY_RUN:
         return
-    resolved_active = (
-        subprocess.run(["systemctl", "is-active", "--quiet", "systemd-resolved"]).returncode == 0
-    )
+    resolved_active = subprocess.run(["systemctl", "is-active", "--quiet", "systemd-resolved"]).returncode == 0
     if resolved_active:
         os.makedirs("/etc/systemd/resolved.conf.d", exist_ok=True)
         conf_path = "/etc/systemd/resolved.conf.d/strict-study-dns.conf"
@@ -350,16 +452,16 @@ def enforce_dns():
             subprocess.run(["systemctl", "restart", "systemd-resolved"], stderr=subprocess.DEVNULL)
         subprocess.run(["resolvectl", "flush-caches"], stderr=subprocess.DEVNULL)
     else:
-        # Arch Linux / NetworkManager direct resolv.conf enforcement
         resolv_content = (
-            "# Enforced by Ubuntu-For-Study v2.0 (Family DNS — zero unfiltered leak)\n"
+            "# Enforced by Ubuntu-For-Study v3.0 (Family DNS — zero unfiltered leak)\n"
             + "".join(f"nameserver {ip}\n" for ip in FAMILY_DNS_SERVERS)
         )
         needs_write = True
         if os.path.exists(RESOLV_PATH):
             try:
-                if open(RESOLV_PATH, "r", encoding="utf-8").read() == resolv_content:
-                    needs_write = False
+                with open(RESOLV_PATH, "r", encoding="utf-8") as f:
+                    if f.read() == resolv_content:
+                        needs_write = False
             except Exception:
                 pass
         if needs_write:
@@ -373,7 +475,6 @@ def enforce_dns():
 
 
 def enforce_doh_firewall():
-    """Block DoT (port 853) and unfiltered public DoH bypass IPs (443) via nftables or iptables."""
     if DRY_RUN or os.geteuid() != 0:
         return
     if subprocess.run(["which", "nft"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0:
@@ -394,7 +495,7 @@ def enforce_doh_firewall():
 
 
 def sync(now=None):
-    """Synchronize /etc/hosts, Chrome/Brave/Chromium/Firefox policies, DNS, and DoH firewall."""
+    """Serialized sync of /etc/hosts (dual-stack), browser policies, DNS, and DoH firewall."""
     os.makedirs(STATE_DIR, exist_ok=True)
     lock_path = os.path.join(STATE_DIR, "sync.lock")
     with open(lock_path, "w", encoding="utf-8") as lock_fh:
@@ -408,6 +509,14 @@ def sync(now=None):
 def _sync_unlocked(now=None):
     fb_unlocked, _ = is_active(FB_TIMESTAMP, now=now)
     reddit_unlocked, _ = is_active(REDDIT_TIMESTAMP, now=now)
+    sprint_active, _ = is_active(SPRINT_TIMESTAMP, now=now)
+    curfew_active = study_lockout.check_curfew_active(state_dir=STATE_DIR, now=now)
+    block_youtube = sprint_active or curfew_active
+
+    # During curfew or Nuclear Sprint, force FB & Reddit locked too
+    if sprint_active or curfew_active:
+        fb_unlocked = False
+        reddit_unlocked = False
 
     patterns = []
     if fb_unlocked:
@@ -435,11 +544,14 @@ def _sync_unlocked(now=None):
                 else:
                     filtered_lines.append(line)
         else:
-            filtered_lines = master_lines
+            filtered_lines = list(master_lines)
+
+        if block_youtube:
+            filtered_lines.append("\n# Temporary Nuclear Sprint / Sleep Curfew YouTube Block\n")
+            filtered_lines.append("0.0.0.0 " + " ".join(YOUTUBE_DOMAINS) + "\n")
 
         _set_immutable(CURRENT_HOSTS, False)
         os.makedirs(os.path.dirname(os.path.abspath(CURRENT_HOSTS)), exist_ok=True)
-        # Emit BOTH IPv4 (0.0.0.0) and IPv6 (::) entries so dual-stack browsers cannot leak over AAAA/IPv6
         dual_stack_lines = []
         for line in filtered_lines:
             dual_stack_lines.append(line)
@@ -450,8 +562,7 @@ def _sync_unlocked(now=None):
             f.writelines(dual_stack_lines)
         _set_immutable(CURRENT_HOSTS, True)
 
-    # Sync Chromium-based policies (Chrome, Brave, Chromium)
-    chromium_pol = build_chromium_policy(reddit_unlocked=reddit_unlocked)
+    chromium_pol = build_chromium_policy(reddit_unlocked=reddit_unlocked, block_youtube=block_youtube)
     for pol_path in [CHROME_POLICY, BRAVE_POLICY, CHROMIUM_POLICY]:
         try:
             os.makedirs(os.path.dirname(pol_path), exist_ok=True)
@@ -462,8 +573,7 @@ def _sync_unlocked(now=None):
         except Exception:
             pass
 
-    # Sync Firefox policy (native + snap if present)
-    firefox_pol = build_firefox_policy(reddit_unlocked=reddit_unlocked)
+    firefox_pol = build_firefox_policy(reddit_unlocked=reddit_unlocked, block_youtube=block_youtube)
     ff_targets = [FIREFOX_POLICY]
     if os.path.isdir(os.path.dirname(os.path.dirname(FIREFOX_SNAP_POLICY))):
         ff_targets.append(FIREFOX_SNAP_POLICY)
@@ -482,10 +592,9 @@ def _sync_unlocked(now=None):
 
 
 def verify_integrity(now=None):
-    """Self-healing: verify /etc/hosts, browser policies, and DNS; repair & audit if tampered."""
+    """Self-healing: verify /etc/hosts, browser policies, DNS, AND sealed SHA-256 files (M6)."""
     repaired = []
 
-    # 1. Verify /etc/hosts
     hosts_ok = False
     if os.path.exists(CURRENT_HOSTS):
         try:
@@ -498,7 +607,6 @@ def verify_integrity(now=None):
     if not hosts_ok:
         repaired.append("hosts")
 
-    # 2. Verify Chrome, Brave, Chromium, Firefox policies
     for label, path in [
         ("chrome_policy", CHROME_POLICY),
         ("brave_policy", BRAVE_POLICY),
@@ -520,6 +628,10 @@ def verify_integrity(now=None):
         except Exception:
             repaired.append(label)
 
+    # M6: Verify SHA-256 sealed critical files
+    sealed_repaired = study_lockout.verify_and_heal_sealed_files(state_dir=STATE_DIR, now=now)
+    repaired.extend(sealed_repaired)
+
     if repaired:
         study_lockout.audit_log("TAMPER_REPAIRED", ", ".join(repaired), state_dir=STATE_DIR, now=now)
         sync(now=now)
@@ -530,6 +642,26 @@ def verify_integrity(now=None):
         enforce_dns()
 
     return repaired
+
+
+def run_seal():
+    """Seal SHA-256 hashes & golden copies of core system files."""
+    targets = [
+        "/usr/local/bin/study-timer-daemon",
+        "/usr/local/bin/study_lockout.py",
+        "/usr/local/bin/hsc_math_engine.py",
+        "/usr/local/bin/study-lock",
+        "/etc/sudoers.d/study-timer",
+        "/etc/systemd/system/study-guardian.service",
+    ]
+    ext_root = "/usr/share/study-browser/extension"
+    if os.path.isdir(ext_root):
+        for fname in sorted(os.listdir(ext_root)):
+            fpath = os.path.join(ext_root, fname)
+            if os.path.isfile(fpath):
+                targets.append(fpath)
+    entries = study_lockout.seal_files(targets, state_dir=STATE_DIR)
+    print(f"[✓] Sealed {len(entries)} critical files with SHA-256 anti-tamper protection.")
 
 
 def notify_user(title, message, urgency="normal"):
@@ -547,7 +679,7 @@ def notify_user(title, message, urgency="normal"):
     )
 
 
-def force_user_grayscale():
+def _run_as_user(cmd_str):
     if DRY_RUN:
         return
     user, uid = get_desktop_user_info()
@@ -555,31 +687,42 @@ def force_user_grayscale():
     env["DISPLAY"] = ":0"
     env["WAYLAND_DISPLAY"] = "wayland-0"
     env["DBUS_SESSION_BUS_ADDRESS"] = f"unix:path=/run/user/{uid}/bus"
-    subprocess.run(
-        ["su", "-", user, "-c", "/usr/local/bin/toggle-bw --force-on"],
-        env=env,
-        stderr=subprocess.DEVNULL,
-        stdout=subprocess.DEVNULL,
-    )
+    subprocess.run(["su", "-", user, "-c", cmd_str], env=env, stderr=subprocess.DEVNULL, stdout=subprocess.DEVNULL)
+
+
+def force_user_grayscale():
+    _run_as_user("/usr/local/bin/toggle-bw --force-on")
+
+
+def set_user_dnd(enable=True):
+    val = "false" if enable else "true"
+    _run_as_user(f"gsettings set org.gnome.desktop.notifications show-banners {val}")
 
 
 # =============================================================================
-# BUILT-IN LOCAL CRX3 EXTENSION UPDATE SERVER (127.0.0.1:49152)
+# BUILT-IN LOCAL HTTP SERVER (127.0.0.1:49152 — CRX3 + Live Chronos JSON)
 # =============================================================================
 
 class _CrxHandler(http.server.SimpleHTTPRequestHandler):
     def __init__(self, *args, directory=None, **kwargs):
         super().__init__(*args, directory=directory or CRX_DIR, **kwargs)
 
+    def end_headers(self):
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Cache-Control", "no-store")
+        super().end_headers()
+
     def guess_type(self, path):
         if path.endswith(".crx"):
             return "application/x-chrome-extension"
         if path.endswith(".xml"):
             return "application/xml"
+        if path.endswith(".json"):
+            return "application/json"
         return super().guess_type(path)
 
     def log_message(self, format, *args):
-        pass  # keep journal clean
+        pass
 
 
 class _ReuseTCPServer(socketserver.TCPServer):
@@ -587,7 +730,6 @@ class _ReuseTCPServer(socketserver.TCPServer):
 
 
 def start_crx_server(port=CRX_PORT, directory=CRX_DIR):
-    """Start local CRX3 HTTP server in a daemon thread; returns (server, thread)."""
     os.makedirs(directory, exist_ok=True)
     handler = lambda *a, **kw: _CrxHandler(*a, directory=directory, **kw)
     server = _ReuseTCPServer(("127.0.0.1", port), handler)
@@ -601,12 +743,13 @@ def start_crx_server(port=CRX_PORT, directory=CRX_DIR):
 # =============================================================================
 
 def watchdog():
-    print(f"[✓] Ubuntu-For-Study v2.0 Self-Healing Guardian Active (CRX server on 127.0.0.1:{CRX_PORT}).")
+    print(f"[✓] Ubuntu-For-Study v3.0 Self-Healing Guardian Active (HTTP 127.0.0.1:{CRX_PORT}).")
     try:
         start_crx_server()
     except OSError as e:
-        print(f"[!] CRX server bind warning: {e}", file=sys.stderr)
+        print(f"[!] Local HTTP server bind warning: {e}", file=sys.stderr)
 
+    last_curfew_state = study_lockout.check_curfew_active(state_dir=STATE_DIR)
     sync()
 
     while True:
@@ -617,10 +760,7 @@ def watchdog():
             if os.path.exists(FB_TIMESTAMP):
                 active, _ = is_active(FB_TIMESTAMP)
                 if not active:
-                    try:
-                        os.remove(FB_TIMESTAMP)
-                    except OSError:
-                        pass
+                    os.remove(FB_TIMESTAMP)
                     sync()
                     notify_user("Facebook Locked", "14-minute study window ended. Back to studying!", urgency="critical")
 
@@ -628,26 +768,53 @@ def watchdog():
             if os.path.exists(REDDIT_TIMESTAMP):
                 active, _ = is_active(REDDIT_TIMESTAMP)
                 if not active:
-                    try:
-                        os.remove(REDDIT_TIMESTAMP)
-                    except OSError:
-                        pass
+                    os.remove(REDDIT_TIMESTAMP)
                     sync()
                     notify_user("Reddit Locked", "14-minute study window ended. Back to studying!", urgency="critical")
 
-            # 3. Online Class Mode (full color) auto-revert expiration
+            # 3. Online Class Mode expiration -> auto-revert to Grayscale
             if os.path.exists(CLASS_MODE_TIMESTAMP):
                 active, _ = is_active(CLASS_MODE_TIMESTAMP)
                 if not active:
-                    try:
-                        os.remove(CLASS_MODE_TIMESTAMP)
-                    except OSError:
-                        pass
+                    os.remove(CLASS_MODE_TIMESTAMP)
                     force_user_grayscale()
                     study_lockout.audit_log("CLASS_MODE_EXPIRED", "Auto-reverted display to Grayscale", state_dir=STATE_DIR)
-                    notify_user("Study Mode Restored", "Online Class color timer ended. Grayscale re-enabled.", urgency="normal")
+                    notify_user("Study Mode Restored", "Online Class color timer ended. Grayscale re-enabled.")
 
-            # 4. Self-heal hosts, browser policies, and DNS
+            # 4. M4: Nuclear Exam Sprint expiration -> restore YouTube & record focus stats
+            if os.path.exists(SPRINT_TIMESTAMP):
+                active, _ = is_active(SPRINT_TIMESTAMP)
+                if not active:
+                    mins = _read_duration_mins(SPRINT_TIMESTAMP)
+                    os.remove(SPRINT_TIMESTAMP)
+                    study_lockout.record_focus_sprint(mins, state_dir=STATE_DIR)
+                    sync()
+                    set_user_dnd(False)
+                    notify_user(
+                        "🎉 Exam Sprint Complete!",
+                        f"Locked in for {mins} min! YouTube lectures restored. Take a 5-min water break.",
+                        urgency="normal",
+                    )
+
+            # 5. M5: Sleep Curfew transition check
+            curfew_now = study_lockout.check_curfew_active(state_dir=STATE_DIR)
+            if curfew_now != last_curfew_state:
+                last_curfew_state = curfew_now
+                sync()
+                if curfew_now:
+                    force_user_grayscale()
+                    notify_user(
+                        "🌙 Sleep Curfew Active",
+                        "YouTube & social media locked until morning. Rest well for your HSC exam!",
+                        urgency="critical",
+                    )
+                else:
+                    notify_user("☀️ Good Morning", "Sleep Curfew lifted. Ready for today's Chronos slices!")
+
+            # 6. M1: Rogue browser & game guard
+            enforce_app_blocklist()
+
+            # 7. M6: Self-heal hosts, browser policies, DNS & sealed SHA-256 files
             verify_integrity()
 
         except Exception:
@@ -655,7 +822,7 @@ def watchdog():
 
 
 # =============================================================================
-# ROOT-ENFORCED CHALLENGE & COMMITMENT COMMANDS
+# CHALLENGE, SPRINT, CURFEW & COMMITMENT COMMANDS
 # =============================================================================
 
 def _grant_internal_unlock(service, minutes=HARD_MAX_UNLOCK_MINUTES):
@@ -674,6 +841,27 @@ def _grant_internal_unlock(service, minutes=HARD_MAX_UNLOCK_MINUTES):
     notify_user(f"{service.capitalize()} Study Access", f"Unlocked for {mins} minutes. Stay focused!")
 
 
+def start_sprint(minutes, now=None):
+    """M4: Start a non-cancellable Nuclear Exam Sprint (blocks YouTube + forces Grayscale + DND)."""
+    cur = int(now if now is not None else time.time())
+    active, rem = is_active(SPRINT_TIMESTAMP, now=cur)
+    if active:
+        raise RuntimeError(f"Nuclear Exam Sprint already active ({rem // 60}m {rem % 60}s remaining — cannot cancel early).")
+    mins = min(SPRINT_MAX_MINUTES, max(SPRINT_MIN_MINUTES, int(minutes)))
+    with open(SPRINT_TIMESTAMP, "w", encoding="utf-8") as f:
+        f.write(f"{cur}\n{mins * 60}\n")
+    try:
+        os.chmod(SPRINT_TIMESTAMP, 0o600)
+    except OSError:
+        pass
+    study_lockout.audit_log("SPRINT_START", f"Started {mins}m Nuclear Exam Sprint", state_dir=STATE_DIR, now=cur)
+    sync(now=cur)
+    force_user_grayscale()
+    set_user_dnd(True)
+    notify_user("🔥 Nuclear Exam Sprint Active", f"{mins} minutes of pure focus. YouTube paused — crush your Chronos slice!")
+    return mins
+
+
 def run_challenge(service):
     ts_file = FB_TIMESTAMP if service == "facebook" else REDDIT_TIMESTAMP
     title = "FACEBOOK STUDY GROUP" if service == "facebook" else "REDDIT STUDY LOOKUP"
@@ -681,7 +869,15 @@ def run_challenge(service):
     print(f"     {title} — ROOT-ENFORCED HSC CHALLENGE GATE")
     print("=" * 66)
 
-    # Already unlocked?
+    if study_lockout.check_curfew_active(state_dir=STATE_DIR):
+        print("\n🌙 SLEEP CURFEW ACTIVE — No social unlocks allowed during bedtime hours. Rest up!\n")
+        sys.exit(1)
+
+    sp_active, sp_rem = is_active(SPRINT_TIMESTAMP)
+    if sp_active:
+        print(f"\n🔥 NUCLEAR EXAM SPRINT ACTIVE ({sp_rem // 60}m left) — Unlocks blocked until sprint finishes!\n")
+        sys.exit(1)
+
     active, rem = is_active(ts_file)
     if active:
         print(f"\n[!] {service.capitalize()} is CURRENTLY UNLOCKED ({rem // 60}m {rem % 60}s left).")
@@ -693,7 +889,6 @@ def run_challenge(service):
             print(f"[✓] {service.capitalize()} locked immediately. Great discipline!")
         return
 
-    # Eligibility check (root-owned lockout, 2/day quota, 60-min cooldown)
     ok, reason, wait_mins = study_lockout.check_access_eligibility(service, state_dir=STATE_DIR)
     if not ok:
         print("\n" + "!" * 66)
@@ -702,7 +897,6 @@ def run_challenge(service):
         elif reason == "DAILY_QUOTA":
             used, cap = study_lockout.get_quota_status(service, state_dir=STATE_DIR)
             print(f"  ⛔ DAILY LIMIT REACHED ({used}/{cap} unlocks used today).")
-            print("  No more unlocks allowed until tomorrow. Return to your books!")
         elif reason == "COOLDOWN":
             print(f"  ⛔ COOLDOWN ACTIVE: Wait {wait_mins} more minute(s) before requesting again.")
         print("!" * 66 + "\n")
@@ -713,7 +907,6 @@ def run_challenge(service):
     print(f"\n[QUOTA] Today: {used}/{cap} unlocks used | Attempts left: {attempts_left}/3")
     print(f"[LIMIT] Hard cap: {HARD_MAX_UNLOCK_MINUTES} minutes max, then 60-minute cooldown.\n")
 
-    # Reddit requires 5 Islamic reflection gates BEFORE the math challenge
     if service == "reddit":
         for stage_title, prompt_text, expected in ISLAMIC_GATES:
             print("-" * 66)
@@ -741,10 +934,7 @@ def run_challenge(service):
     valid_int = raw.lstrip("-").isdigit() and len(raw.lstrip("-")) > 0
     if valid_int and int(raw) == correct:
         _grant_internal_unlock(service, HARD_MAX_UNLOCK_MINUTES)
-        print("\n" + "=" * 66)
-        print(f"  [✓] VERIFIED! {service.capitalize()} unlocked for {HARD_MAX_UNLOCK_MINUTES} minutes.")
-        print("  Watchdog will auto-lock automatically when time expires.")
-        print("=" * 66 + "\n")
+        print(f"\n[✓] VERIFIED! {service.capitalize()} unlocked for {HARD_MAX_UNLOCK_MINUTES} minutes.\n")
     else:
         rem_att, locked = study_lockout.record_failure(service, state_dir=STATE_DIR)
         if locked:
@@ -755,12 +945,8 @@ def run_challenge(service):
 
 
 def run_verify_uninstall():
-    """
-    Most-restricted uninstall verification called by uninstall.sh.
-    Exits 0 ONLY if commitment lock & cooling-off gate AND reflection + 3 HSC problems pass.
-    """
     print("=" * 66)
-    print("   UBUNTU-FOR-STUDY v2.0 — STRICT UNINSTALL VERIFICATION GATE")
+    print("   UBUNTU-FOR-STUDY v3.0 — STRICT UNINSTALL VERIFICATION GATE")
     print("=" * 66)
 
     has_gp = study_lockout.has_guardian_passphrase(STATE_DIR)
@@ -775,39 +961,31 @@ def run_verify_uninstall():
         try:
             gp_input = getpass.getpass("Guardian Passphrase: ")
         except (KeyboardInterrupt, EOFError):
-            print("\nAborted.")
             sys.exit(1)
         if gp_input == "":
             gp_input = None
 
-    allowed, code, msg = study_lockout.evaluate_uninstall_gate(
-        guardian_passphrase=gp_input, state_dir=STATE_DIR
-    )
+    allowed, code, msg = study_lockout.evaluate_uninstall_gate(guardian_passphrase=gp_input, state_dir=STATE_DIR)
     if not allowed:
         print(f"\n⛔ UNINSTALL BLOCKED [{code}]:\n  {msg}\n")
         sys.exit(1)
 
     print(f"\n[✓] Gate 1 passed: {msg}")
-
-    # Guardian override skips the 3-math-problem friction (for real emergencies)
     if code == "GUARDIAN_OVERRIDE":
         return
 
-    # Gate 2: Reflection oath
     oath = "I choose to remove my study protection and accept full responsibility"
     print("\nGate 2 — Type this exact sentence to continue:")
     print(f"  {oath}")
     try:
         typed = input("  > ").strip()
     except (KeyboardInterrupt, EOFError):
-        print("\nAborted.")
         sys.exit(1)
     if typed != oath:
         print("\n[✓] Oath mismatch — uninstall cancelled. Stay strong!\n")
         sys.exit(1)
 
-    # Gate 3: 3 consecutive HSC problems
-    print("\nGate 3 — Solve 3 consecutive HSC math problems to prove this is intentional:")
+    print("\nGate 3 — Solve 3 consecutive HSC math problems:")
     for idx in range(1, 4):
         prob, ans = get_hsc_problem()
         print(f"\n--- Problem {idx}/3 ---")
@@ -815,15 +993,13 @@ def run_verify_uninstall():
         try:
             raw = input("Answer (integer): ").strip()
         except (KeyboardInterrupt, EOFError):
-            print("\nAborted.")
             sys.exit(1)
         if not (raw.lstrip("-").isdigit() and len(raw.lstrip("-")) > 0 and int(raw) == ans):
-            print("\n[✗] Incorrect answer — uninstall cancelled. Return to studying!\n")
+            print("\n[✗] Incorrect — uninstall cancelled. Return to studying!\n")
             study_lockout.audit_log("UNINSTALL_MATH_FAIL", f"Failed problem {idx}/3", state_dir=STATE_DIR)
             sys.exit(1)
 
     study_lockout.audit_log("UNINSTALL_VERIFIED", "All uninstall gates passed", state_dir=STATE_DIR)
-    print("\n[✓] All verification gates passed. Proceeding with uninstall...\n")
 
 
 def print_lock_status():
@@ -831,40 +1007,72 @@ def print_lock_status():
     fb_ok, fb_rem = is_active(FB_TIMESTAMP)
     rd_ok, rd_rem = is_active(REDDIT_TIMESTAMP)
     cm_ok, cm_rem = is_active(CLASS_MODE_TIMESTAMP)
+    sp_ok, sp_rem = is_active(SPRINT_TIMESTAMP)
+    curfew_on = study_lockout.check_curfew_active(state_dir=STATE_DIR)
     fb_u, fb_cap = study_lockout.get_quota_status("facebook", state_dir=STATE_DIR)
     rd_u, rd_cap = study_lockout.get_quota_status("reddit", state_dir=STATE_DIR)
     allowed, code, msg = study_lockout.evaluate_uninstall_gate(state_dir=STATE_DIR)
+    curfew_cfg = f"{c.get('curfew_start')}–{c.get('curfew_end')}" if c.get("curfew_enabled") else "OFF"
 
-    print("=" * 62)
-    print("       UBUNTU-FOR-STUDY v2.0 — FORTRESS STATUS")
-    print("=" * 62)
+    print("=" * 64)
+    print("       UBUNTU-FOR-STUDY v3.0 — FORTRESS STATUS")
+    print("=" * 64)
     print(f"  Exam Commitment Lock : {c.get('exam_lock_until') or 'Not set'}")
     print(f"  Guardian Passphrase  : {'Configured' if study_lockout.has_guardian_passphrase(STATE_DIR) else 'Not set'}")
     print(f"  Uninstall Gate       : {'OPEN' if allowed else 'LOCKED'} ({code})")
     print(f"    -> {msg}")
+    print(f"  Nuclear Exam Sprint  : {'ACTIVE (' + str(sp_rem // 60) + 'm ' + str(sp_rem % 60) + 's left)' if sp_ok else 'Idle'}")
+    print(f"  Sleep Curfew         : {curfew_cfg} ({'ACTIVE NOW' if curfew_on else 'Standby'})")
     print(f"  Facebook             : {'UNLOCKED (' + str(fb_rem // 60) + 'm)' if fb_ok else 'LOCKED'} (today {fb_u}/{fb_cap})")
     print(f"  Reddit               : {'UNLOCKED (' + str(rd_rem // 60) + 'm)' if rd_ok else 'LOCKED'} (today {rd_u}/{rd_cap})")
     print(f"  Online Class Color   : {'ACTIVE (' + str(cm_rem // 60) + 'm left)' if cm_ok else 'OFF (Grayscale)'}")
-    print("=" * 62)
+    print("=" * 64)
 
 
 def main():
     if len(sys.argv) < 2:
         print(
-            "Usage: study-timer-daemon [watchdog | sync | challenge <facebook|reddit> | "
-            "lock <facebook|reddit> | status <facebook|reddit> | class-mode [mins|off] | "
-            "lock-status | set-lock YYYY-MM-DD | set-guardian-pass | "
-            "request-uninstall | cancel-uninstall | verify-uninstall]"
+            "Usage: study-timer-daemon [watchdog | sync | seal | report | sprint <mins> | "
+            "curfew [HH:MM HH:MM|off] | challenge <facebook|reddit> | lock <facebook|reddit> | "
+            "status <facebook|reddit> | class-mode [mins|off] | lock-status | "
+            "set-lock YYYY-MM-DD | set-guardian-pass | request-uninstall | cancel-uninstall | verify-uninstall]"
         )
         sys.exit(1)
 
     cmd = sys.argv[1].lower()
-
     if cmd == "watchdog":
         watchdog()
     elif cmd == "sync":
         sync()
-        print("[✓] Synchronized hosts, browser policies, DNS, and firewall.")
+        print("[✓] Synchronized dual-stack hosts, browser policies, DNS, and firewall.")
+    elif cmd == "seal":
+        run_seal()
+    elif cmd == "report":
+        print(study_lockout.build_discipline_report(state_dir=STATE_DIR))
+    elif cmd == "sprint":
+        mins = int(sys.argv[2]) if len(sys.argv) >= 3 and sys.argv[2].isdigit() else 50
+        try:
+            applied = start_sprint(mins)
+            print(f"[✓] 🔥 Nuclear Exam Sprint active for {applied} minutes (YouTube blocked, Grayscale + DND ON).")
+        except RuntimeError as e:
+            print(f"⛔ {e}")
+            sys.exit(1)
+    elif cmd == "curfew":
+        if len(sys.argv) >= 3 and sys.argv[2].lower() == "off":
+            study_lockout.set_curfew(enabled=False, state_dir=STATE_DIR)
+            sync()
+            print("[✓] Sleep Curfew disabled.")
+        elif len(sys.argv) >= 4:
+            try:
+                study_lockout.set_curfew(sys.argv[2], sys.argv[3], enabled=True, state_dir=STATE_DIR)
+                sync()
+                print(f"[✓] Sleep Curfew set to {sys.argv[2]}–{sys.argv[3]}.")
+            except ValueError as e:
+                print(f"⛔ {e}")
+                sys.exit(1)
+        else:
+            c = study_lockout.load_commitment(STATE_DIR)
+            print(f"Sleep Curfew: {'ON ' + c['curfew_start'] + '–' + c['curfew_end'] if c.get('curfew_enabled') else 'OFF'}")
     elif cmd == "challenge":
         service = sys.argv[2].lower() if len(sys.argv) >= 3 else "facebook"
         if service not in ("facebook", "reddit"):
@@ -928,7 +1136,6 @@ def main():
         ready_ts = study_lockout.request_uninstall(state_dir=STATE_DIR)
         ready_str = datetime.datetime.fromtimestamp(ready_ts).strftime("%Y-%m-%d %H:%M")
         print(f"[!] 24-hour cooling-off timer started. Earliest uninstall time: {ready_str}")
-        print("    Run 'study-lock cancel-uninstall' anytime if the urge passes.")
     elif cmd == "cancel-uninstall":
         study_lockout.cancel_uninstall(state_dir=STATE_DIR)
         print("[✓] Uninstall request cancelled. Excellent self-control!")

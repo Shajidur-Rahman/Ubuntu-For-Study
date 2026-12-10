@@ -1,9 +1,9 @@
-// StudyBrowser: YouTube Isolated World Purifier & DOM Guard
+// StudyBrowser v3.0: YouTube Isolated World Purifier & Study-Only DOM Guard
+// Strips Shorts, Homepage Feed, Side Recommendations, Comments, Live Chat & End-Screen Cards.
 
 (function() {
   'use strict';
 
-  // Fallback injection of main-world script
   try {
     const s = document.createElement('script');
     s.src = chrome.runtime.getURL('content_youtube_main.js');
@@ -26,16 +26,18 @@
     'tp-yt-paper-item:has(a[title="Shorts"])',
     'yt-chip-cloud-chip-renderer:has(yt-formatted-string[title="Shorts"])',
     'grid-subheader-renderer:has(yt-formatted-string[title="Shorts"])',
-    'ytd-engagement-panel-section-list-renderer[target-id="engagement-panel-shorts-comments"]'
+    'ytd-engagement-panel-section-list-renderer[target-id="engagement-panel-shorts-comments"]',
+    // M2: End-screen video cards, live chat, merch shelves
+    '.ytp-ce-element',
+    '.ytp-endscreen-content',
+    'ytd-live-chat-frame',
+    'ytd-merch-shelf-renderer'
   ];
 
   function purgeShortsDOM() {
     for (const selector of purgeSelectors) {
       try {
-        const elements = document.querySelectorAll(selector);
-        for (const el of elements) {
-          el.remove();
-        }
+        document.querySelectorAll(selector).forEach(el => el.remove());
       } catch (e) {}
     }
   }
@@ -45,47 +47,30 @@
 
     // 1. YouTube Shorts: Zero Tolerance Redirect
     if (path.startsWith('/shorts/')) {
-      const videos = document.querySelectorAll('video');
-      videos.forEach(v => {
-        try {
-          v.pause();
-          v.muted = true;
-          v.src = '';
-          v.load();
-        } catch (e) {}
+      document.querySelectorAll('video').forEach(v => {
+        try { v.pause(); v.muted = true; v.src = ''; v.load(); } catch (e) {}
       });
-      try { window.stop(); } catch(e) {}
+      try { window.stop(); } catch (e) {}
       window.location.replace('https://www.youtube.com/');
       return;
     }
 
-    // 2. YouTube Homepage: Remove feed recommendations
-    if (path === '/' || path === '' || path === '/feed/explore' || path === '/feed/trending') {
+    // 2. YouTube Homepage / Explore / Trending: Erase feed recommendations
+    if (path === '/' || path === '' || path === '/feed/explore' || path === '/feed/trending' || path === '/gaming') {
       const grid = document.querySelector('ytd-rich-grid-renderer');
-      if (grid) {
-        grid.style.setProperty('display', 'none', 'important');
-        grid.remove();
-      }
+      if (grid) { grid.style.setProperty('display', 'none', 'important'); grid.remove(); }
       const chips = document.querySelector('ytd-feed-filter-chip-bar-renderer') || document.getElementById('chips');
-      if (chips) {
-        chips.style.setProperty('display', 'none', 'important');
-        chips.remove();
-      }
+      if (chips) { chips.style.setProperty('display', 'none', 'important'); chips.remove(); }
       document.querySelectorAll('ytd-rich-section-renderer, ytd-rich-item-renderer, ytd-rich-grid-row').forEach(el => el.remove());
     }
 
-    // 3. YouTube Watch Page: Erase side recommendations
+    // 3. YouTube Watch Page: Erase sidebar recommendations & distracting comments
     if (path.startsWith('/watch')) {
-      const secondary = document.getElementById('secondary');
-      if (secondary) {
-        secondary.style.setProperty('display', 'none', 'important');
-        secondary.remove();
+      for (const id of ['secondary', 'related', 'comments']) {
+        const node = document.getElementById(id);
+        if (node) { node.style.setProperty('display', 'none', 'important'); node.remove(); }
       }
-      const related = document.getElementById('related');
-      if (related) {
-        related.style.setProperty('display', 'none', 'important');
-        related.remove();
-      }
+      document.querySelectorAll('ytd-comments').forEach(el => el.remove());
     }
   }
 
@@ -95,7 +80,7 @@
   setInterval(() => {
     enforceLectureMode();
     purgeShortsDOM();
-  }, 40);
+  }, 80);
 
   const observer = new MutationObserver(() => {
     purgeShortsDOM();
@@ -106,9 +91,7 @@
     observer.observe(document.body, { childList: true, subtree: true });
   } else {
     document.addEventListener('DOMContentLoaded', () => {
-      if (document.body) {
-        observer.observe(document.body, { childList: true, subtree: true });
-      }
+      if (document.body) observer.observe(document.body, { childList: true, subtree: true });
     });
   }
 })();

@@ -73,10 +73,10 @@ fi
 # ------------------------------------------------------------------------------
 echo "[2/9] Checking system dependencies ($DISTRO)..."
 if [ "$DISTRO" = "arch" ]; then
-    pacman -Sy --needed --noconfirm curl python unzip e2fsprogs openssl libnotify nftables >/dev/null 2>&1 || true
+    pacman -Sy --needed --noconfirm curl python unzip e2fsprogs openssl libnotify nftables librsvg >/dev/null 2>&1 || true
 elif [ "$DISTRO" = "ubuntu" ]; then
     apt-get update -qq
-    apt-get install -y -qq curl python3 unzip e2fsprogs openssl libnotify-bin nftables libglib2.0-bin >/dev/null
+    apt-get install -y -qq curl python3 unzip e2fsprogs openssl libnotify-bin nftables librsvg2-bin libglib2.0-bin >/dev/null
 fi
 
 # ------------------------------------------------------------------------------
@@ -202,7 +202,7 @@ for mod in hsc_math_engine.py study_lockout.py build_crx3.py; do
 done
 
 # User CLI commands
-for s in study-fb study-reddit study-lock toggle-bw focus study-screen-listener study-browser; do
+for s in study-fb study-reddit study-lock toggle-bw focus study-screen-listener study-browser study-wallpaper; do
     if [ -f "$SCRIPT_DIR/scripts/$s" ]; then
         cp "$SCRIPT_DIR/scripts/$s" "$BIN_DIR/$s"
         chmod 755 "$BIN_DIR/$s"
@@ -211,6 +211,23 @@ for s in study-fb study-reddit study-lock toggle-bw focus study-screen-listener 
         chmod 755 "$USER_BIN/$s"
     fi
 done
+if [ -f "$SCRIPT_DIR/scripts/chronos_bridge.py" ]; then
+    cp "$SCRIPT_DIR/scripts/chronos_bridge.py" "$BIN_DIR/chronos-sync"
+    chmod 755 "$BIN_DIR/chronos-sync"
+    cp "$SCRIPT_DIR/scripts/chronos_bridge.py" "$USER_BIN/chronos-sync"
+    chown "$TARGET_USER:$TARGET_USER" "$USER_BIN/chronos-sync"
+    chmod 755 "$USER_BIN/chronos-sync"
+fi
+
+# Prepare user Chronos cache dir & symlink into CRX HTTP server dir (0 sudo needed for cache updates)
+mkdir -p "$TARGET_HOME/.cache/study-os"
+chown -R "$TARGET_USER:$TARGET_USER" "$TARGET_HOME/.cache/study-os"
+ln -sf "$TARGET_HOME/.cache/study-os/chronos.json" "$CRX_DIR/chronos.json"
+
+# Clean up any stale broken brave-locked user launcher
+if [ -f "$TARGET_HOME/.local/share/applications/brave-browser.desktop" ] && grep -q "brave-locked" "$TARGET_HOME/.local/share/applications/brave-browser.desktop"; then
+    rm -f "$TARGET_HOME/.local/share/applications/brave-browser.desktop"
+fi
 
 # Deploy read-only root-owned extension (NOT user-writable!)
 rm -rf "$SYS_EXT_DIR"/* "$TARGET_HOME/.config/study-browser/extension"
@@ -259,7 +276,7 @@ fi
 echo "[6/9] Configuring least-privilege sudoers (closing unlock bypass)..."
 
 cat << EOF > /etc/sudoers.d/study-timer
-# Ubuntu-For-Study v2.0 — Least-Privilege Rules (Direct unlock permanently disabled)
+# Ubuntu-For-Study v3.0 — Least-Privilege Rules (Direct unlock permanently disabled)
 $TARGET_USER ALL=(root) NOPASSWD: /usr/local/bin/study-timer-daemon challenge facebook
 $TARGET_USER ALL=(root) NOPASSWD: /usr/local/bin/study-timer-daemon challenge reddit
 $TARGET_USER ALL=(root) NOPASSWD: /usr/local/bin/study-timer-daemon lock facebook
@@ -267,6 +284,9 @@ $TARGET_USER ALL=(root) NOPASSWD: /usr/local/bin/study-timer-daemon lock reddit
 $TARGET_USER ALL=(root) NOPASSWD: /usr/local/bin/study-timer-daemon status facebook
 $TARGET_USER ALL=(root) NOPASSWD: /usr/local/bin/study-timer-daemon status reddit
 $TARGET_USER ALL=(root) NOPASSWD: /usr/local/bin/study-timer-daemon class-mode *
+$TARGET_USER ALL=(root) NOPASSWD: /usr/local/bin/study-timer-daemon sprint *
+$TARGET_USER ALL=(root) NOPASSWD: /usr/local/bin/study-timer-daemon curfew *
+$TARGET_USER ALL=(root) NOPASSWD: /usr/local/bin/study-timer-daemon report
 $TARGET_USER ALL=(root) NOPASSWD: /usr/local/bin/study-timer-daemon lock-status
 $TARGET_USER ALL=(root) NOPASSWD: /usr/local/bin/study-timer-daemon set-lock *
 $TARGET_USER ALL=(root) NOPASSWD: /usr/local/bin/study-timer-daemon set-guardian-pass
@@ -299,7 +319,8 @@ WantedBy=multi-user.target
 EOF
 
 systemctl daemon-reload
-systemctl enable --now study-guardian.service
+systemctl enable study-guardian.service
+systemctl restart study-guardian.service
 "$BIN_DIR/study-timer-daemon" sync
 
 # ------------------------------------------------------------------------------
@@ -328,10 +349,59 @@ RestartSec=3
 WantedBy=default.target
 EOF
 chown -R "$TARGET_USER:$TARGET_USER" "$TARGET_HOME/.config/systemd"
-su - "$TARGET_USER" -c "systemctl --user daemon-reload && systemctl --user enable --now study-screen-listener.service" 2>/dev/null || true
 
-# Apply native GNOME grayscale & dopamine-detox settings (distro-neutral dark background)
+# M3/M7: Ultra-frugal 2-hour Chronos cache & wallpaper refresh timer (max 12 auto-reads/day)
+cat << EOF > "$USER_SYSTEMD/chronos-sync.service"
+[Unit]
+Description=Chronos HSC Ultra-Frugal Cache & Live Study Wallpaper Sync
+
+[Service]
+Type=oneshot
+ExecStart=$USER_BIN/chronos-sync
+EOF
+cat << 'EOF' > "$USER_SYSTEMD/chronos-sync.timer"
+[Unit]
+Description=Refresh Chronos HSC local cache every 2 hours (Firebase quota-safe)
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=120min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+EOF
+chown -R "$TARGET_USER:$TARGET_USER" "$USER_SYSTEMD"
+
+# M8: Native GNOME 45–51 Top-Bar Chronos Study Ticker Extension
+GNOME_EXT_DST="$TARGET_HOME/.local/share/gnome-shell/extensions/chronos-topbar@ubuntu-for-study"
+if [ -d "$SCRIPT_DIR/gnome-extension/chronos-topbar@ubuntu-for-study" ]; then
+    mkdir -p "$GNOME_EXT_DST"
+    cp -r "$SCRIPT_DIR/gnome-extension/chronos-topbar@ubuntu-for-study/"* "$GNOME_EXT_DST/"
+    chown -R "$TARGET_USER:$TARGET_USER" "$TARGET_HOME/.local/share/gnome-shell"
+fi
+
+# Terminal Study Banner hook in ~/.bashrc (zero Firebase reads)
+if [ -f "$TARGET_HOME/.bashrc" ] && ! grep -q "UBUNTU-FOR-STUDY-BANNER" "$TARGET_HOME/.bashrc"; then
+    cat << 'EOF' >> "$TARGET_HOME/.bashrc"
+
+# UBUNTU-FOR-STUDY-BANNER
+[ -t 1 ] && [ -x /usr/local/bin/chronos-sync ] && /usr/local/bin/chronos-sync --banner 2>/dev/null || true
+EOF
+    chown "$TARGET_USER:$TARGET_USER" "$TARGET_HOME/.bashrc"
+fi
+
 su - "$TARGET_USER" -c "
+export DBUS_SESSION_BUS_ADDRESS=\"unix:path=/run/user/\$(id -u)/bus\"
+systemctl --user daemon-reload
+systemctl --user enable --now study-screen-listener.service chronos-sync.timer
+gnome-extensions enable chronos-topbar@ubuntu-for-study 2>/dev/null || true
+$USER_BIN/chronos-sync --force 2>/dev/null || $USER_BIN/study-wallpaper 2>/dev/null || true
+" 2>/dev/null || true
+
+# Apply native GNOME grayscale & dopamine-detox settings (preserving our live Study Wallpaper!)
+su - "$TARGET_USER" -c "
+export DBUS_SESSION_BUS_ADDRESS=\"unix:path=/run/user/\$(id -u)/bus\"
 $USER_BIN/toggle-bw --force-on
 gsettings set org.gnome.desktop.interface enable-animations false
 gsettings set org.gnome.desktop.sound event-sounds false
@@ -340,15 +410,14 @@ gsettings set org.gnome.settings-daemon.plugins.color night-light-schedule-autom
 gsettings set org.gnome.settings-daemon.plugins.color night-light-schedule-from 0.0
 gsettings set org.gnome.settings-daemon.plugins.color night-light-schedule-to 24.0
 gsettings set org.gnome.settings-daemon.plugins.color night-light-temperature 4000
-gsettings set org.gnome.desktop.background picture-uri ''
-gsettings set org.gnome.desktop.background picture-uri-dark ''
-gsettings set org.gnome.desktop.background color-shading-type 'solid'
-gsettings set org.gnome.desktop.background primary-color '#14171f'
 gsettings set org.gnome.settings-daemon.plugins.media-keys custom-keybindings \"['/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/custom0/']\"
 gsettings set org.gnome.settings-daemon.plugins.media-keys.custom-keybinding:/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/custom0/ name 'Toggle Study Grayscale'
 gsettings set org.gnome.settings-daemon.plugins.media-keys.custom-keybinding:/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/custom0/ command '/usr/local/bin/toggle-bw'
 gsettings set org.gnome.settings-daemon.plugins.media-keys.custom-keybinding:/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/custom0/ binding '<Super><Alt>b'
 " 2>/dev/null || true
+
+# M6: Seal SHA-256 anti-tamper hashes & golden copies of core system files
+"$BIN_DIR/study-timer-daemon" seal || true
 
 APP_DIR="$TARGET_HOME/.local/share/applications"
 DESKTOP_DIR="$TARGET_HOME/Desktop"

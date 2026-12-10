@@ -1,6 +1,6 @@
-// StudyBrowser Guardian Service Worker v2.0.0
-// Enforces strict YouTube No-Shorts/No-Trending, Facebook 4-Group Policy,
-// OTT/Gaming/Social Distraction Block, and Total Adult Eradication.
+// StudyBrowser Guardian Service Worker v3.0.0
+// Enforces: YouTube Study-Only Guard (No Shorts/Trending/Entertainment Search),
+// Facebook 4-Group Policy, OTT/Gaming/Social Block, and Total Adult Eradication.
 
 const ALLOWED_GROUPS = [
   'fabzoology27',
@@ -9,7 +9,6 @@ const ALLOWED_GROUPS = [
   'saikatvaisengineeringchemistryhsc26'
 ];
 
-// Whitelist of educational and essential HSC study domains
 const SAFE_DOMAINS = [
   'to-do-task-842bb.web.app',
   'to-do-task-842bb.firebaseapp.com',
@@ -79,55 +78,21 @@ const DISTRACTION_DOMAINS = [
   'chess.com'
 ];
 
+// M2: Educational keywords ALWAYS allowed in YouTube search (prevents false positives!)
+const YT_EDU_ALLOW_RE = /\b(hsc|ssc|buet|ckruet|iut|udvash|acs|10ms|10 minute school|apar|physics|chemistry|chem|math|higher math|calculus|differentiation|integration|matrix|vector|binomial|biology|botany|zoology|ict|bangla (1st|2nd|first|second|paper|grammar|byakoron|prose|poem|goddo|poddo)|english (1st|2nd|grammar)|grammar|lalsalu|sirajuddaula|lecture|chapter|one shot|cq|mcq|question bank|admission|engineering|organic|inorganic|tutorial|programming|python|c programming|html|sql|esp32|arduino|linux|science|exam|revision|solution)\b/i;
+
+// M2: Pure entertainment/time-waster YouTube search queries blocked unless educational override matches
+const YT_ENTERTAINMENT_RE = /\b(natok|bangla natok|full movie|movie trailer|official trailer|teaser|prank|roast|funny video|comedy|stand up|vlog|gaming|gameplay|valorant|pubg|free fire|gta|minecraft|cricket highlights|football highlights|match highlights|ipl|bpl|music video|full song|item song|mrbeast|carryminati|tiktok compilation|shorts compilation|meme compilation|reaction video|web series|episode \d+|podcast clips)\b/i;
+
 const ADULT_PATTERNS = [
-  /mmsgram/i,
-  /choti/i,
-  /desimms/i,
-  /banglasex/i,
-  /desisex/i,
-  /bhabhi/i,
-  /mmsleak/i,
-  /mmsbee/i,
-  /antarchoti/i,
-  /porn/i,
-  /xxx/i,
-  /xnxx/i,
-  /xvideos/i,
-  /xhamster/i,
-  /redtube/i,
-  /youporn/i,
-  /pornhub/i,
-  /spankbang/i,
-  /beeg/i,
-  /tnaflix/i,
-  /eporner/i,
-  /tube8/i,
-  /stripchat/i,
-  /chaturbate/i,
-  /bongacams/i,
-  /cam4/i,
-  /camsoda/i,
-  /livejasmin/i,
-  /myfreecams/i,
-  /streamate/i,
-  /onlyfans/i,
-  /fansly/i,
-  /manyvids/i,
-  /fapello/i,
-  /erome/i,
-  /coomer/i,
-  /kemono/i,
-  /thothub/i,
-  /motherless/i,
-  /rule34/i,
-  /hentai/i,
-  /brazzers/i,
-  /bangbros/i,
-  /naughtyamerica/i,
-  /realitykings/i,
-  /vixen/i,
-  /blacked/i,
-  /tushy/i
+  /mmsgram/i, /choti/i, /desimms/i, /banglasex/i, /desisex/i, /bhabhi/i,
+  /mmsleak/i, /mmsbee/i, /antarchoti/i, /porn/i, /xxx/i, /xnxx/i, /xvideos/i,
+  /xhamster/i, /redtube/i, /youporn/i, /pornhub/i, /spankbang/i, /beeg/i,
+  /tnaflix/i, /eporner/i, /tube8/i, /stripchat/i, /chaturbate/i, /bongacams/i,
+  /cam4/i, /camsoda/i, /livejasmin/i, /myfreecams/i, /streamate/i, /onlyfans/i,
+  /fansly/i, /manyvids/i, /fapello/i, /erome/i, /coomer/i, /kemono/i,
+  /thothub/i, /motherless/i, /rule34/i, /hentai/i, /brazzers/i, /bangbros/i,
+  /naughtyamerica/i, /realitykings/i, /vixen/i, /blacked/i, /tushy/i
 ];
 
 function hostMatches(host, domain) {
@@ -163,6 +128,21 @@ function isDistractionSite(urlStr) {
   }
 }
 
+function isYouTubeEntertainmentSearch(urlStr) {
+  try {
+    const url = new URL(urlStr);
+    const host = url.hostname.toLowerCase();
+    if (!hostMatches(host, 'youtube.com')) return false;
+    if (!url.pathname.toLowerCase().startsWith('/results')) return false;
+    const query = (url.searchParams.get('search_query') || '').trim();
+    if (!query) return false;
+    if (YT_EDU_ALLOW_RE.test(query)) return false;
+    return YT_ENTERTAINMENT_RE.test(query);
+  } catch (e) {
+    return false;
+  }
+}
+
 function isYouTubeBlocked(urlStr) {
   try {
     const url = new URL(urlStr);
@@ -171,12 +151,15 @@ function isYouTubeBlocked(urlStr) {
       return false;
     }
     const path = url.pathname.toLowerCase();
-    return (
+    if (
       path.startsWith('/shorts') ||
       path.startsWith('/feed/explore') ||
       path.startsWith('/feed/trending') ||
       path.startsWith('/gaming')
-    );
+    ) {
+      return true;
+    }
+    return isYouTubeEntertainmentSearch(urlStr);
   } catch (e) {
     return false;
   }
@@ -186,41 +169,24 @@ function isFacebookAllowed(urlStr) {
   try {
     const url = new URL(urlStr);
     const host = url.hostname.toLowerCase();
-    if (!hostMatches(host, 'facebook.com')) {
-      return true;
-    }
+    if (!hostMatches(host, 'facebook.com')) return true;
 
     const path = url.pathname.toLowerCase();
-
-    // 1. Allow authentication & security endpoints
     const authEndpoints = [
-      '/login',
-      '/checkpoint',
-      '/two_factor',
-      '/recover',
-      '/security',
-      '/auth',
-      '/logout',
-      '/cookie'
+      '/login', '/checkpoint', '/two_factor', '/recover',
+      '/security', '/auth', '/logout', '/cookie'
     ];
     for (const ep of authEndpoints) {
       if (path.startsWith(ep)) return true;
     }
-
-    // 2. Allow internal API endpoints required by allowed group pages
     const apiEndpoints = ['/api/', '/ajax/', '/graphql', '/async/', '/privacy/'];
     for (const ep of apiEndpoints) {
       if (path.startsWith(ep)) return true;
     }
-
-    // 3. Strictly allow ONLY the 4 authorized study groups
     for (const g of ALLOWED_GROUPS) {
       const prefix = '/groups/' + g.toLowerCase();
-      if (path === prefix || path.startsWith(prefix + '/')) {
-        return true;
-      }
+      if (path === prefix || path.startsWith(prefix + '/')) return true;
     }
-
     return false;
   } catch (e) {
     return false;
@@ -275,7 +241,7 @@ if (typeof chrome !== 'undefined' && chrome.webNavigation && chrome.tabs) {
   });
 
   chrome.runtime.onInstalled.addListener(() => {
-    console.log('StudyBrowser Guardian Engine 2.0.0 loaded successfully.');
+    console.log('StudyBrowser Guardian Engine 3.0.0 loaded.');
   });
 }
 
@@ -286,6 +252,7 @@ if (typeof module !== 'undefined' && module.exports) {
     DISTRACTION_DOMAINS,
     isAdultSite,
     isDistractionSite,
+    isYouTubeEntertainmentSearch,
     isYouTubeBlocked,
     isFacebookAllowed,
     evaluateNavigation

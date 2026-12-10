@@ -1,18 +1,25 @@
 #!/usr/bin/env bash
-# Listen for screen unlock events to ensure Grayscale is restored
-TOGGLE_CMD=""
-if [ -x "$HOME/.local/bin/toggle-bw" ]; then
-    TOGGLE_CMD="$HOME/.local/bin/toggle-bw"
-elif command -v toggle-bw >/dev/null 2>&1; then
-    TOGGLE_CMD="toggle-bw"
-else
-    TOGGLE_CMD="/usr/local/bin/toggle-bw"
-fi
+# Listen for screen unlock events: restore Grayscale AND show a calm "Next Chronos Slice" nudge (0 Firebase reads)
+TOGGLE_CMD="/usr/local/bin/toggle-bw"
+[ -x "$HOME/.local/bin/toggle-bw" ] && TOGGLE_CMD="$HOME/.local/bin/toggle-bw"
+CACHE_FILE="$HOME/.cache/study-os/chronos.json"
 
 dbus-monitor --session "type='signal',interface='org.gnome.ScreenSaver',member='ActiveChanged'" 2>/dev/null | while read -r line; do
     if echo "$line" | grep -q "boolean false"; then
-        # Screen was just unlocked!
-        sleep 0.5
-        $TOGGLE_CMD --force-on >/dev/null 2>&1
+        sleep 0.6
+        "$TOGGLE_CMD" --force-on >/dev/null 2>&1 || true
+        if [ -f "$CACHE_FILE" ] && command -v notify-send >/dev/null 2>&1; then
+            NEXT_MSG=$(python3 -c "
+import json, sys
+try:
+    d = json.load(open(sys.argv[1], encoding='utf-8'))
+    pend = [s for s in d.get('slices', []) if not s.get('isCompleted')]
+    nxt = pend[0]['displayTitle'] if pend else 'All slices done! Great work.'
+    print(f\"{d.get('daysLeft','?')}d to Exam | {d.get('todayDone',0)}/{d.get('todayTotal',0)} done\\nNext: {nxt}\")
+except Exception:
+    pass
+" "$CACHE_FILE" 2>/dev/null)
+            [ -n "$NEXT_MSG" ] && notify-send -i accessories-calculator "⏳ Welcome Back — Study Mission" "$NEXT_MSG" 2>/dev/null || true
+        fi
     fi
 done

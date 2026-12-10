@@ -1,11 +1,25 @@
 #!/usr/bin/env bash
-# study-lock: Manage Exam Commitment Lock, Guardian Passphrase, and 24-hour Uninstall Cooling-Off Gate
+# study-lock v3.0: Fortress Commitment Lock, Nuclear Exam Sprint, Sleep Curfew & Discipline Scorecard
 set -e
 
 CMD="${1:-status}"
 case "$CMD" in
     status)
         exec sudo /usr/local/bin/study-timer-daemon lock-status
+        ;;
+    report)
+        exec sudo /usr/local/bin/study-timer-daemon report
+        ;;
+    sprint)
+        MINS="${2:-50}"
+        exec sudo /usr/local/bin/study-timer-daemon sprint "$MINS"
+        ;;
+    curfew)
+        shift
+        exec sudo /usr/local/bin/study-timer-daemon curfew "$@"
+        ;;
+    refresh)
+        exec /usr/local/bin/chronos-sync --force
         ;;
     set)
         if [ -z "$2" ]; then
@@ -24,12 +38,16 @@ case "$CMD" in
         exec sudo /usr/local/bin/study-timer-daemon cancel-uninstall
         ;;
     *)
-        echo "Ubuntu-For-Study v2.0 — Commitment Lock Manager"
-        echo "  study-lock status              Show Exam Lock, quotas, and timers"
-        echo "  study-lock set YYYY-MM-DD      Set or extend Exam Commitment Lock"
-        echo "  study-lock guardian            Set emergency Guardian Passphrase (for mom/trusted person)"
-        echo "  study-lock request-uninstall   Start mandatory 24-hour uninstall cooling-off timer"
-        echo "  study-lock cancel-uninstall    Cancel pending uninstall request"
+        echo "Ubuntu-For-Study v3.0 — Fortress Study Command Center"
+        echo "  study-lock status                  Show Exam Lock, Sprint, Curfew & quotas"
+        echo "  study-lock sprint [minutes]        Start Nuclear Exam Sprint (default 50m, blocks YT)"
+        echo "  study-lock report                  Show 7-day discipline & focus scorecard"
+        echo "  study-lock curfew HH:MM HH:MM|off  Configure or disable Sleep Curfew"
+        echo "  study-lock refresh                 Force refresh live Chronos slices + wallpaper"
+        echo "  study-lock set YYYY-MM-DD          Set or extend Exam Commitment Lock"
+        echo "  study-lock guardian                Set Guardian Emergency Passphrase"
+        echo "  study-lock request-uninstall       Start 24-hour uninstall cooling-off timer"
+        echo "  study-lock cancel-uninstall        Cancel pending uninstall request"
         exit 1
         ;;
 esac
