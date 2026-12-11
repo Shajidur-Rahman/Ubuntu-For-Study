@@ -5,13 +5,13 @@
   <title>StudyBrowser v3.0 • Live HSC Command Center</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Noto Sans Bengali", "Segoe UI", Roboto, Arial, sans-serif; }
-    body { background: #0c0f15; color: #e2e8f0; min-height: 100vh; display: flex; flex-direction: column; align-items: center; padding: 28px 20px; }
-    .container { max-width: 1000px; width: 100%; }
-    .hero { display: grid; grid-template-columns: 1.45fr 1fr; gap: 16px; margin-bottom: 20px; }
+    body { background: #0c0f15; color: #e2e8f0; min-height: 100vh; display: flex; flex-direction: column; align-items: center; padding: 26px 20px; }
+    .container { max-width: 1020px; width: 100%; }
+    .hero { display: grid; grid-template-columns: 1.45fr 1fr; gap: 16px; margin-bottom: 18px; }
     @media (max-width: 720px) { .hero { grid-template-columns: 1fr; } }
     .panel { background: #151a24; border: 1px solid #263042; border-radius: 14px; padding: 20px; }
-    .hero-main h1 { font-size: 1.75rem; color: #fff; margin-bottom: 6px; }
-    .hero-main p { color: #94a3b8; font-size: 0.92rem; margin-bottom: 12px; }
+    .hero-main h1 { font-size: 1.7rem; color: #fff; margin-bottom: 6px; }
+    .hero-main p { color: #94a3b8; font-size: 0.9rem; margin-bottom: 12px; }
     .badges { display: flex; gap: 8px; flex-wrap: wrap; }
     .badge { font-size: 0.74rem; font-weight: 600; padding: 4px 10px; border-radius: 999px; border: 1px solid #334155; background: #1e2433; color: #cbd5e1; }
     .badge.green { border-color: #059669; color: #34d399; background: rgba(5,150,105,0.12); }
@@ -20,32 +20,39 @@
     .cd-label { font-size: 0.76rem; text-transform: uppercase; letter-spacing: 1px; color: #93c5fd; font-weight: 700; }
     .cd-days { font-size: 2.8rem; font-weight: 800; color: #fff; line-height: 1.1; margin: 5px 0; }
     .cd-sub { font-size: 0.8rem; color: #94a3b8; }
-    .chronos-live { margin-bottom: 22px; border-color: #2c3e5a; }
+    .chronos-live { margin-bottom: 20px; border-color: #2f436b; }
     .cl-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+    .cl-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
     .progress-wrap { background: #1f2737; border-radius: 999px; height: 9px; overflow: hidden; margin-bottom: 14px; }
-    .progress-bar { background: linear-gradient(90deg, #38bdf8, #34d399); height: 100%; width: 0%; transition: width 0.4s ease; }
-    .slice-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 8px; }
-    .slice-item { display: flex; align-items: center; gap: 10px; background: #1b2230; border: 1px solid #283347; border-radius: 9px; padding: 10px 12px; font-size: 0.85rem; }
-    .slice-item.done { opacity: 0.55; text-decoration: line-through; }
-    .slice-item.next { border-color: #60a5fa; background: #1d273b; }
-    .pomo { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin-bottom: 24px; }
+    .progress-bar { background: linear-gradient(90deg, #38bdf8, #34d399); height: 100%; width: 0%; transition: width 0.35s ease; }
+    .slice-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 10px; }
+    .slice-item { display: flex; align-items: flex-start; gap: 10px; background: #1a2130; border: 1px solid #283347; border-radius: 10px; padding: 11px 13px; }
+    .slice-item.done { opacity: 0.5; text-decoration: line-through; }
+    .slice-item.next { border-color: #60a5fa; background: #1d2840; box-shadow: 0 0 0 1px rgba(96,165,250,0.25); }
+    .slice-icon { font-size: 1rem; font-weight: 800; margin-top: 2px; color: #93c5fd; }
+    .slice-item.next .slice-icon { color: #ffffff; }
+    .slice-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+    .slice-subj { font-size: 0.74rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; color: #93c5fd; }
+    .slice-task { font-size: 0.88rem; color: #f1f5f9; line-height: 1.35; }
+    .pomo { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin-bottom: 22px; }
     .pomo-time { font-size: 1.65rem; font-weight: 800; font-variant-numeric: tabular-nums; color: #fff; min-width: 86px; }
     .pomo-btns { display: flex; gap: 8px; flex-wrap: wrap; }
     button { background: #232c40; border: 1px solid #384664; color: #e2e8f0; padding: 7px 13px; border-radius: 8px; cursor: pointer; font-size: 0.82rem; font-weight: 600; }
     button:hover { border-color: #60a5fa; color: #fff; }
     button.primary { background: #2563eb; border-color: #3b82f6; color: #fff; }
+    .open-chronos { text-decoration: none; background: #1e3a5f; padding: 7px 13px; border-radius: 8px; color: #93c5fd; font-size: 0.82rem; font-weight: 600; }
     .section-title { font-size: 0.84rem; text-transform: uppercase; letter-spacing: 1px; color: #64748b; margin-bottom: 12px; font-weight: 700; }
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 14px; margin-bottom: 24px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 14px; margin-bottom: 22px; }
     .card { background: #151a24; border: 1px solid #263042; border-radius: 12px; padding: 18px; text-decoration: none; color: inherit; display: flex; flex-direction: column; justify-content: space-between; transition: transform 0.15s ease, border-color 0.15s ease; }
     .card:hover { transform: translateY(-2px); border-color: #3b82f6; }
     .card.chronos { background: linear-gradient(135deg, #132530 0%, #151b29 100%); border-color: #0e7490; }
     .card.yt { background: linear-gradient(135deg, #211722 0%, #161b26 100%); border-color: #4c2334; }
-    .card-title { font-size: 1.04rem; font-weight: 700; color: #f8fafc; margin-bottom: 5px; }
-    .card-desc { font-size: 0.83rem; color: #94a3b8; line-height: 1.4; margin-bottom: 12px; }
+    .card-title { font-size: 1.02rem; font-weight: 700; color: #f8fafc; margin-bottom: 5px; }
+    .card-desc { font-size: 0.82rem; color: #94a3b8; line-height: 1.4; margin-bottom: 12px; }
     .card-footer { display: flex; align-items: center; justify-content: space-between; border-top: 1px solid #232b3d; padding-top: 10px; }
     .tag { font-size: 0.72rem; font-weight: 600; padding: 3px 8px; border-radius: 6px; background: #212a3d; color: #93c5fd; }
     .btn-link { font-size: 0.8rem; font-weight: 600; color: #60a5fa; }
-    .footer-note { text-align: center; font-size: 0.78rem; color: #64748b; margin-top: 6px; }
+    .footer-note { text-align: center; font-size: 0.78rem; color: #64748b; margin-top: 4px; }
   </style>
 </head>
 <body>
@@ -57,7 +64,7 @@
         <div class="badges">
           <span class="badge green">● Fortress v3.0 Active</span>
           <span class="badge red">✕ Shorts, Comments &amp; OTT Blocked</span>
-          <span class="badge green" id="streakBadge">🔥 Syncing Chronos...</span>
+          <span class="badge green" id="streakBadge">🔥 Loading Chronos...</span>
         </div>
       </div>
       <div class="panel countdown-box">
@@ -67,20 +74,20 @@
       </div>
     </div>
 
-    <div class="panel chronos-live" id="chronosPanel">
+    <div class="panel chronos-live">
       <div class="cl-header">
         <div>
-          <div class="section-title" style="margin-bottom:2px;" id="clTitle">📋 Today's Chronos Study Slices</div>
-          <div class="cd-sub" id="clSub">Reading ultra-frugal local cache (0 Firebase reads)</div>
+          <div class="section-title" style="margin-bottom:2px;" id="clTitle">📋 Today's Chronos Subjects &amp; Tasks</div>
+          <div class="cd-sub" id="clSub">Auto-syncs every 30 min • 0 Firebase reads per tab</div>
         </div>
-        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-          <button id="btnRefreshFb" title="Force sync with Firebase (throttled to protect free quota)">🔄 Refresh Firebase</button>
-          <a href="https://to-do-task-842bb.web.app" class="btn-link" style="text-decoration:none;background:#1e3a5f;padding:7px 13px;border-radius:8px;color:#93c5fd;">Open Chronos Studio →</a>
+        <div class="cl-actions">
+          <button id="btnRefreshFb">🔄 Refresh Firebase</button>
+          <a href="https://to-do-task-842bb.web.app" class="open-chronos">Open Chronos Studio →</a>
         </div>
       </div>
       <div class="progress-wrap"><div class="progress-bar" id="clBar"></div></div>
       <div class="slice-list" id="sliceList">
-        <div class="slice-item">Loading your local Chronos slices...</div>
+        <div class="slice-item">Loading your live Chronos subjects and tasks...</div>
       </div>
     </div>
 
@@ -101,17 +108,11 @@
     <div class="section-title">⚡ Study Launchpad &amp; Authorized Groups</div>
     <div class="grid">
       <a href="https://to-do-task-842bb.web.app" class="card chronos">
-        <div>
-          <div class="card-title">⏳ Chronos HSC Web Studio</div>
-          <div class="card-desc">Tick completed slices, track problems solved, and sync live to your phone.</div>
-        </div>
+        <div><div class="card-title">⏳ Chronos HSC Web Studio</div><div class="card-desc">Tick completed slices, track problems solved, and sync live to your phone.</div></div>
         <div class="card-footer"><span class="tag" style="color:#67e8f9;">Live Sync</span><span class="btn-link" style="color:#22d3ee;">Open →</span></div>
       </a>
       <a href="https://www.youtube.com/" class="card yt">
-        <div>
-          <div class="card-title">📺 YouTube Lectures (Study-Only)</div>
-          <div class="card-desc">Shorts, recommendations, comments, end-cards, and entertainment searches blocked.</div>
-        </div>
+        <div><div class="card-title">📺 YouTube Lectures (Study-Only)</div><div class="card-desc">Shorts, recommendations, comments, end-cards, and entertainment searches blocked.</div></div>
         <div class="card-footer"><span class="tag" style="color:#fca5a5;">Study Mode</span><span class="btn-link" style="color:#f87171;">Search →</span></div>
       </a>
       <a href="https://www.facebook.com/groups/fabzoology27/" class="card">
@@ -133,89 +134,9 @@
     </div>
 
     <div class="footer-note">
-      Ubuntu-For-Study v3.0 • Terminal: <code>study-lock status</code> • <code>study-lock sprint 50</code> • <code>study-lock report</code>
+      Ubuntu-For-Study v3.0.1 • Terminal: <code>study-lock status</code> • <code>study-lock sprint 50</code> • <code>study-lock report</code>
     </div>
   </div>
-
-  <script>
-    (function () {
-      const renderCountdown = (targetStr, title) => {
-        const now = new Date();
-        const target = new Date(targetStr + 'T09:00:00');
-        const days = Math.max(0, Math.ceil((target - now) / (1000 * 60 * 60 * 24)));
-        document.getElementById('cdDays').textContent = days + (days === 1 ? ' day' : ' days');
-        document.getElementById('cdDate').textContent = 'Target: ' + targetStr;
-        if (title) document.getElementById('cdTitle').textContent = '🎯 ' + title;
-      };
-      renderCountdown('2027-01-03', 'HSC Test Exam');
-
-      const loadChronos = () => fetch('http://127.0.0.1:49152/chronos.json', { cache: 'no-store' })
-        .then(r => r.ok ? r.json() : null)
-        .then(data => {
-          if (!data) throw new Error('no data');
-          renderCountdown(data.targetDate || '2027-01-03', data.examTitle || 'HSC Test Exam');
-          document.getElementById('streakBadge').textContent =
-            '🔥 Lv ' + (data.level || 1) + ' • ' + (data.streakDays || 0) + 'd streak';
-          const label = data.previewDate ? ('Upcoming (' + data.previewDate + ')') : "Today's Chronos Slices";
-          document.getElementById('clTitle').textContent =
-            '📋 ' + label + ' — ' + (data.todayDone || 0) + '/' + (data.todayTotal || 0) + ' Done';
-          document.getElementById('clSub').textContent =
-            'Cached at ' + (data.updatedAtIso || 'local') + ' (0 Firebase reads per tab)';
-          const pct = data.todayTotal ? Math.round((data.todayDone / data.todayTotal) * 100) : 0;
-          document.getElementById('clBar').style.width = pct + '%';
-
-          const list = document.getElementById('sliceList');
-          list.innerHTML = '';
-          let markedNext = false;
-          (data.slices || []).forEach(s => {
-            const div = document.createElement('div');
-            let cls = 'slice-item';
-            if (s.isCompleted) cls += ' done';
-            else if (!markedNext) { cls += ' next'; markedNext = true; }
-            div.className = cls;
-            div.textContent = (s.isCompleted ? '✓ ' : (cls.includes('next') ? '▶ ' : '☐ ')) + s.displayTitle;
-            list.appendChild(div);
-          });
-          if (!list.children.length) {
-            list.innerHTML = '<div class="slice-item">🎉 No pending slices scheduled right now!</div>';
-          }
-        })
-        .catch(() => {
-          document.getElementById('streakBadge').textContent = '⏳ Local Study Mode';
-          document.getElementById('sliceList').innerHTML =
-            '<div class="slice-item">Open Chronos Studio to view your live slices, or click 🔄 Refresh Firebase.</div>';
-        });
-
-      document.getElementById('btnRefreshFb').onclick = () => {
-        const b = document.getElementById('btnRefreshFb');
-        b.disabled = true; b.textContent = '⏳ Syncing...';
-        fetch('http://127.0.0.1:49152/refresh', { cache: 'no-store' })
-          .then(() => loadChronos())
-          .finally(() => { b.disabled = false; b.textContent = '🔄 Refresh Firebase'; });
-      };
-      loadChronos();
-
-      let remaining = 25 * 60, timer = null;
-      const disp = document.getElementById('pomoDisplay');
-      const status = document.getElementById('pomoStatus');
-      const render = () => {
-        disp.textContent = String(Math.floor(remaining / 60)).padStart(2, '0') + ':' + String(remaining % 60).padStart(2, '0');
-      };
-      const setMins = (m) => { clearInterval(timer); timer = null; remaining = m * 60; status.textContent = 'Ready for ' + m + 'm focus.'; render(); };
-      document.getElementById('btn25').onclick = () => setMins(25);
-      document.getElementById('btn50').onclick = () => setMins(50);
-      document.getElementById('btnPause').onclick = () => { clearInterval(timer); timer = null; status.textContent = 'Paused.'; };
-      document.getElementById('btnStart').onclick = () => {
-        if (timer) return;
-        status.textContent = 'Deep focus running — stay on one slice!';
-        timer = setInterval(() => {
-          remaining--;
-          if (remaining <= 0) { clearInterval(timer); timer = null; remaining = 0; status.textContent = '🎉 Session complete! Take a 5-min break.'; }
-          render();
-        }, 1000);
-      };
-      render();
-    })();
-  </script>
+  <script src="dashboard.js"></script>
 </body>
 </html>

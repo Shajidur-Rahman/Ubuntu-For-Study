@@ -74,7 +74,7 @@ class Test1_CRX3AndServer(unittest.TestCase):
         ext_id = info["extension_id"]
         self.assertEqual(len(ext_id), 32)
         self.assertTrue(all("a" <= ch <= "p" for ch in ext_id))
-        self.assertEqual(info["version"], "3.0.0")
+        self.assertEqual(info["version"], "3.0.1")
 
         # Validate CRX3 binary magic, version, header length, and embedded ZIP
         with open(info["crx_path"], "rb") as fh:
@@ -99,7 +99,7 @@ class Test1_CRX3AndServer(unittest.TestCase):
         with open(info["updates_path"], "r", encoding="utf-8") as fh:
             xml = fh.read()
         self.assertIn(f'appid="{ext_id}"', xml)
-        self.assertIn('version="3.0.0"', xml)
+        self.assertIn('version="3.0.1"', xml)
         self.assertIn("http://127.0.0.1:49152/study-guardian.crx", xml)
 
         # Verify RSA-SHA256 signature cryptographically via OpenSSL
@@ -439,6 +439,14 @@ class Test5_ExtensionJSAndShellSyntax(unittest.TestCase):
         for sf in shell_files:
             res = subprocess.run(["bash", "-n", os.path.join(REPO_ROOT, sf)], capture_output=True, text=True)
             self.assertEqual(res.returncode, 0, msg=f"Syntax error in {sf}: {res.stderr}")
+
+        # Validate MV3 CSP compliance: dashboard.html must use external dashboard.js (zero inline <script>)
+        with open(os.path.join(EXT_DIR, "dashboard.html"), "r", encoding="utf-8") as f:
+            dash_html = f.read()
+        self.assertIn('<script src="dashboard.js"></script>', dash_html)
+        self.assertNotIn("<script>", dash_html)
+        res = subprocess.run(["node", "--check", os.path.join(EXT_DIR, "dashboard.js")], capture_output=True, text=True)
+        self.assertEqual(res.returncode, 0, msg=res.stderr)
 
         # Validate GNOME 51 top-bar extension metadata & ESM JS syntax
         gext_dir = os.path.join(REPO_ROOT, "gnome-extension", "chronos-topbar@ubuntu-for-study")

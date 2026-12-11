@@ -23,8 +23,8 @@ CHRONOS_JSON = os.path.join(CACHE_DIR, "chronos.json")
 BUDGET_JSON = os.path.join(CACHE_DIR, "chronos-budget.json")
 WALLPAPER_SCRIPT = os.environ.get("STUDY_WALLPAPER_SCRIPT", "/usr/local/bin/study-wallpaper")
 
-DAILY_AUTO_READ_CAP = 12
-MIN_AUTO_INTERVAL_SEC = 110 * 60  # 110 min (~2h)
+DAILY_AUTO_READ_CAP = 36           # Max 36 auto-reads/day (~15% of 50k Firebase free tier)
+MIN_AUTO_INTERVAL_SEC = 28 * 60    # Every 30 minutes (shared by Top Bar, New Tab & Wallpaper)
 
 os.makedirs(CACHE_DIR, exist_ok=True)
 

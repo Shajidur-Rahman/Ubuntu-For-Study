@@ -361,11 +361,11 @@ ExecStart=$USER_BIN/chronos-sync
 EOF
 cat << 'EOF' > "$USER_SYSTEMD/chronos-sync.timer"
 [Unit]
-Description=Refresh Chronos HSC local cache every 2 hours (Firebase quota-safe)
+Description=Refresh Chronos HSC local cache every 30 minutes (Firebase quota-safe)
 
 [Timer]
-OnBootSec=3min
-OnUnitActiveSec=120min
+OnBootSec=2min
+OnUnitActiveSec=30min
 Persistent=true
 
 [Install]
