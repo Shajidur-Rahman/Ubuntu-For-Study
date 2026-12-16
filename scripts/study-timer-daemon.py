@@ -600,6 +600,22 @@ def _sync_unlocked(now=None):
     enforce_dns()
     enforce_doh_firewall()
 
+    # Publish root-owned read-only break-status.json for Chrome extension (user cannot edit!)
+    try:
+        os.makedirs(CRX_DIR, exist_ok=True)
+        until_ms = 0
+        if break_active and os.path.exists(BREAK_TIMESTAMP):
+            with open(BREAK_TIMESTAMP, "r", encoding="utf-8") as bf:
+                blines = [l.strip() for l in bf if l.strip()]
+            if len(blines) >= 2:
+                until_ms = (int(blines[0]) + int(blines[1])) * 1000
+        status_path = os.path.join(CRX_DIR, "break-status.json")
+        with open(status_path, "w", encoding="utf-8") as sf:
+            json.dump({"active": bool(break_active), "untilMs": until_ms}, sf)
+        os.chmod(status_path, 0o644)
+    except OSError:
+        pass
+
 
 def verify_integrity(now=None):
     """Self-healing: verify /etc/hosts, browser policies, DNS, AND sealed SHA-256 files (M6)."""

@@ -74,7 +74,7 @@ class Test1_CRX3AndServer(unittest.TestCase):
         ext_id = info["extension_id"]
         self.assertEqual(len(ext_id), 32)
         self.assertTrue(all("a" <= ch <= "p" for ch in ext_id))
-        self.assertEqual(info["version"], "3.0.2")
+        self.assertEqual(info["version"], "3.0.3")
 
         # Validate CRX3 binary magic, version, header length, and embedded ZIP
         with open(info["crx_path"], "rb") as fh:
@@ -99,7 +99,7 @@ class Test1_CRX3AndServer(unittest.TestCase):
         with open(info["updates_path"], "r", encoding="utf-8") as fh:
             xml = fh.read()
         self.assertIn(f'appid="{ext_id}"', xml)
-        self.assertIn('version="3.0.2"', xml)
+        self.assertIn('version="3.0.3"', xml)
         self.assertIn("http://127.0.0.1:49152/study-guardian.crx", xml)
 
         # Verify RSA-SHA256 signature cryptographically via OpenSSL
@@ -405,9 +405,14 @@ class Test5_ExtensionJSAndShellSyntax(unittest.TestCase):
         assert.strictEqual(bg.evaluateNavigation('https://www.cricbuzz.com/').action, 'block_distraction');
         assert.strictEqual(bg.evaluateNavigation('https://hoichoi.tv/').action, 'block_distraction');
 
-        // Adult / regional leak sites blocked
-        assert.strictEqual(bg.evaluateNavigation('https://www.pornhub.com/').action, 'block_adult');
-        assert.strictEqual(bg.evaluateNavigation('https://banglachoti.net/').action, 'block_adult');
+        // Adult / regional leak sites blocked (even during Guardian break!)
+        assert.strictEqual(bg.evaluateNavigation('https://www.pornhub.com/', true).action, 'block_adult');
+        assert.strictEqual(bg.evaluateNavigation('https://banglachoti.net/', true).action, 'block_adult');
+        // Guardian break allows ONLY FB & Instagram while still blocking Netflix & YT Shorts
+        assert.strictEqual(bg.evaluateNavigation('https://www.instagram.com/', true).action, 'allow');
+        assert.strictEqual(bg.evaluateNavigation('https://www.facebook.com/', true).action, 'allow');
+        assert.strictEqual(bg.evaluateNavigation('https://www.netflix.com/', true).action, 'block_distraction');
+        assert.strictEqual(bg.evaluateNavigation('https://www.youtube.com/shorts/xyz', true).action, 'block_shorts');
         console.log('JS_OK');
         """
         res = subprocess.run(

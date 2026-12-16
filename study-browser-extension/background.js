@@ -193,12 +193,24 @@ function isFacebookAllowed(urlStr) {
   }
 }
 
-function evaluateNavigation(urlStr) {
+function isBreakExemptUrl(urlStr) {
+  try {
+    const host = new URL(urlStr).hostname.toLowerCase();
+    return hostMatches(host, 'facebook.com') || hostMatches(host, 'instagram.com');
+  } catch (e) {
+    return false;
+  }
+}
+
+function evaluateNavigation(urlStr, breakActive = false) {
   if (!urlStr || urlStr.startsWith('chrome://') || urlStr.startsWith('chrome-extension://') || urlStr.startsWith('file://')) {
     return { action: 'allow' };
   }
   if (isAdultSite(urlStr)) {
     return { action: 'block_adult', target: 'blocked_adult.html?site=' + encodeURIComponent(urlStr) };
+  }
+  if (breakActive && isBreakExemptUrl(urlStr)) {
+    return { action: 'allow' };
   }
   if (isYouTubeBlocked(urlStr)) {
     return { action: 'block_shorts', target: 'blocked_shorts.html' };
@@ -213,9 +225,31 @@ function evaluateNavigation(urlStr) {
 }
 
 if (typeof chrome !== 'undefined' && chrome.webNavigation && chrome.tabs) {
-  const handleNav = (details) => {
+  let breakUntilMs = 0;
+
+  const fetchBreakStatus = async () => {
+    try {
+      const r = await fetch('http://127.0.0.1:49152/break-status.json', { cache: 'no-store' });
+      if (r.ok) {
+        const d = await r.json();
+        breakUntilMs = d && d.active ? Number(d.untilMs || 0) : 0;
+      }
+    } catch (_e) {
+      breakUntilMs = 0;
+    }
+    return Date.now() < breakUntilMs;
+  };
+
+  fetchBreakStatus();
+  setInterval(fetchBreakStatus, 3000);
+
+  const handleNav = async (details) => {
     if (details.frameId !== 0) return;
-    const verdict = evaluateNavigation(details.url);
+    let isBreak = Date.now() < breakUntilMs;
+    if (!isBreak && isBreakExemptUrl(details.url)) {
+      isBreak = await fetchBreakStatus();
+    }
+    const verdict = evaluateNavigation(details.url, isBreak);
     if (verdict.action !== 'allow') {
       chrome.tabs.update(details.tabId, { url: chrome.runtime.getURL(verdict.target) });
     }
@@ -224,11 +258,19 @@ if (typeof chrome !== 'undefined' && chrome.webNavigation && chrome.tabs) {
   chrome.webNavigation.onBeforeNavigate.addListener(handleNav);
   chrome.webNavigation.onHistoryStateUpdated.addListener(handleNav);
 
-  chrome.runtime.onMessage.addListener((message, sender) => {
+  chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+    if (message.action === 'get_break_status') {
+      fetchBreakStatus().then((active) => sendResponse({ active }));
+      return true;
+    }
     if (!sender.tab || !sender.tab.id) return true;
     if (message.action === 'redirect_blocked_fb') {
-      chrome.tabs.update(sender.tab.id, {
-        url: chrome.runtime.getURL('blocked_fb.html?attempt=' + encodeURIComponent(message.url || ''))
+      fetchBreakStatus().then((active) => {
+        if (!active) {
+          chrome.tabs.update(sender.tab.id, {
+            url: chrome.runtime.getURL('blocked_fb.html?attempt=' + encodeURIComponent(message.url || ''))
+          });
+        }
       });
     } else if (message.action === 'redirect_blocked_shorts') {
       chrome.tabs.update(sender.tab.id, { url: chrome.runtime.getURL('blocked_shorts.html') });
@@ -241,7 +283,7 @@ if (typeof chrome !== 'undefined' && chrome.webNavigation && chrome.tabs) {
   });
 
   chrome.runtime.onInstalled.addListener(() => {
-    console.log('StudyBrowser Guardian Engine 3.0.0 loaded.');
+    console.log('StudyBrowser Guardian Engine 3.0.3 loaded.');
   });
 }
 

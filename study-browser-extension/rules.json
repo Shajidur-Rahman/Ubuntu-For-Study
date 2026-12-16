@@ -126,15 +126,6 @@
     }
   },
   {
-    "id": 15,
-    "priority": 10,
-    "action": { "type": "block" },
-    "condition": {
-      "urlFilter": "||instagram.com/*",
-      "resourceTypes": ["main_frame", "sub_frame"]
-    }
-  },
-  {
     "id": 16,
     "priority": 10,
     "action": { "type": "block" },
