@@ -60,7 +60,7 @@ BREAK_TIMESTAMP = os.path.join(STATE_DIR, "break.timestamp")
 
 HARD_MAX_UNLOCK_MINUTES = 14
 HARD_MAX_CLASS_MODE_MINUTES = 90
-HARD_MAX_BREAK_SECONDS = 60
+HARD_MAX_BREAK_SECONDS = 120
 SPRINT_MIN_MINUTES = 15
 SPRINT_MAX_MINUTES = 180
 
@@ -897,7 +897,7 @@ def _grant_internal_unlock(service, minutes=HARD_MAX_UNLOCK_MINUTES):
 
 
 def start_parent_break(seconds, passphrase, now=None):
-    """Guardian-Passphrase-gated break for FB & Instagram, hard-capped at 60 seconds."""
+    """Guardian-Passphrase-gated break for FB & Instagram, hard-capped at 120 seconds (2 minutes)."""
     if not study_lockout.has_guardian_passphrase(STATE_DIR):
         raise PermissionError("No Guardian Passphrase configured. Run 'study-lock guardian' first.")
     if not study_lockout.verify_guardian_passphrase(passphrase, STATE_DIR):
@@ -1147,7 +1147,7 @@ def main():
                     except OSError:
                         pass
                 sync()
-                notify_user("Break Ended", "60s Guardian break ended. Facebook & Instagram re-locked!", urgency="critical")
+                notify_user("Break Ended", f"{secs}s Guardian break ended. Facebook & Instagram re-locked!", urgency="critical")
                 os._exit(0)
     elif cmd == "sprint":
         mins = int(sys.argv[2]) if len(sys.argv) >= 3 and sys.argv[2].isdigit() else 50

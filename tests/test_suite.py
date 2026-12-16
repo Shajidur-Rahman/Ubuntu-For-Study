@@ -538,7 +538,7 @@ class Test6_V3FortressAndStudyPullModules(unittest.TestCase):
         with open(target) as f:
             self.assertEqual(f.read(), "STRICT_STUDY_POLICY=1\n")
 
-    def test_parent_break_hard_capped_at_60_seconds(self):
+    def test_parent_break_hard_capped_at_120_seconds(self):
         state_dir = os.path.join(self.tmp, "brk_st")
         hosts = os.path.join(self.tmp, "brk_hosts")
         master = os.path.join(self.tmp, "brk_master")
@@ -565,9 +565,9 @@ class Test6_V3FortressAndStudyPullModules(unittest.TestCase):
         with self.assertRaises(PermissionError):
             daemon.start_parent_break(60, "WrongKey", now=now)
 
-        # Requesting 3600s MUST clamp strictly to 60s
+        # Requesting 3600s MUST clamp strictly to 120s (2 min)
         applied = daemon.start_parent_break(3600, "ParentsKey99", now=now)
-        self.assertEqual(applied, 60)
+        self.assertEqual(applied, 120)
 
         with open(hosts) as f:
             h = f.read()
@@ -582,10 +582,10 @@ class Test6_V3FortressAndStudyPullModules(unittest.TestCase):
         self.assertNotIn("*://*.facebook.com/*", bl)
         self.assertIn("*://*.netflix.com/*", bl)
 
-        # After 61 seconds -> expired and sync re-locks both
-        active, _ = daemon.is_active(daemon.BREAK_TIMESTAMP, now=now + 61)
+        # After 121 seconds -> expired and sync re-locks both
+        active, _ = daemon.is_active(daemon.BREAK_TIMESTAMP, now=now + 121)
         self.assertFalse(active)
-        daemon.sync(now=now + 61)
+        daemon.sync(now=now + 121)
         with open(hosts) as f:
             h2 = f.read()
         self.assertIn("instagram.com", h2)
