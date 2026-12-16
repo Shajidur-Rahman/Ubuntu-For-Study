@@ -56,9 +56,11 @@ FB_TIMESTAMP = os.path.join(STATE_DIR, "fb.timestamp")
 REDDIT_TIMESTAMP = os.path.join(STATE_DIR, "reddit.timestamp")
 CLASS_MODE_TIMESTAMP = os.path.join(STATE_DIR, "class_mode.timestamp")
 SPRINT_TIMESTAMP = os.path.join(STATE_DIR, "sprint.timestamp")
+BREAK_TIMESTAMP = os.path.join(STATE_DIR, "break.timestamp")
 
 HARD_MAX_UNLOCK_MINUTES = 14
 HARD_MAX_CLASS_MODE_MINUTES = 90
+HARD_MAX_BREAK_SECONDS = 60
 SPRINT_MIN_MINUTES = 15
 SPRINT_MAX_MINUTES = 180
 
@@ -384,9 +386,11 @@ def enforce_app_blocklist():
 # POLICY & NETWORK SYNC (Dual-Stack IPv4/IPv6 + Sprint/Curfew YouTube Lock)
 # =============================================================================
 
-def build_chromium_policy(reddit_unlocked=False, block_youtube=False, ext_id=None, port=CRX_PORT):
+def build_chromium_policy(reddit_unlocked=False, block_youtube=False, break_active=False, ext_id=None, port=CRX_PORT):
     ext_id = ext_id or get_extension_id()
     blocklist = list(BASE_BLOCKED_URLS)
+    if break_active:
+        blocklist = [u for u in blocklist if "facebook.com" not in u and "instagram.com" not in u]
     if not reddit_unlocked:
         blocklist.extend(REDDIT_BLOCK_URLS)
     if block_youtube:
@@ -412,8 +416,10 @@ def build_chromium_policy(reddit_unlocked=False, block_youtube=False, ext_id=Non
     }
 
 
-def build_firefox_policy(reddit_unlocked=False, block_youtube=False):
+def build_firefox_policy(reddit_unlocked=False, block_youtube=False, break_active=False):
     blocklist = list(BASE_BLOCKED_URLS)
+    if break_active:
+        blocklist = [u for u in blocklist if "facebook.com" not in u and "instagram.com" not in u]
     if not reddit_unlocked:
         blocklist.extend(REDDIT_BLOCK_URLS)
     if block_youtube:
@@ -510,6 +516,7 @@ def _sync_unlocked(now=None):
     fb_unlocked, _ = is_active(FB_TIMESTAMP, now=now)
     reddit_unlocked, _ = is_active(REDDIT_TIMESTAMP, now=now)
     sprint_active, _ = is_active(SPRINT_TIMESTAMP, now=now)
+    break_active, _ = is_active(BREAK_TIMESTAMP, now=now)
     curfew_active = study_lockout.check_curfew_active(state_dir=STATE_DIR, now=now)
     block_youtube = sprint_active or curfew_active
 
@@ -517,10 +524,13 @@ def _sync_unlocked(now=None):
     if sprint_active or curfew_active:
         fb_unlocked = False
         reddit_unlocked = False
+        break_active = False
 
     patterns = []
-    if fb_unlocked:
+    if fb_unlocked or break_active:
         patterns.append(r"(facebook|fbcdn|fbsbx|fb\.com|messenger)")
+    if break_active:
+        patterns.append(r"(instagram\.com|cdninstagram\.com)")
     if reddit_unlocked:
         patterns.append(r"(reddit|redd\.it)")
     regex = re.compile("|".join(patterns), re.IGNORECASE) if patterns else None
@@ -562,7 +572,7 @@ def _sync_unlocked(now=None):
             f.writelines(dual_stack_lines)
         _set_immutable(CURRENT_HOSTS, True)
 
-    chromium_pol = build_chromium_policy(reddit_unlocked=reddit_unlocked, block_youtube=block_youtube)
+    chromium_pol = build_chromium_policy(reddit_unlocked=reddit_unlocked, block_youtube=block_youtube, break_active=break_active)
     for pol_path in [CHROME_POLICY, BRAVE_POLICY, CHROMIUM_POLICY]:
         try:
             os.makedirs(os.path.dirname(pol_path), exist_ok=True)
@@ -573,7 +583,7 @@ def _sync_unlocked(now=None):
         except Exception:
             pass
 
-    firefox_pol = build_firefox_policy(reddit_unlocked=reddit_unlocked, block_youtube=block_youtube)
+    firefox_pol = build_firefox_policy(reddit_unlocked=reddit_unlocked, block_youtube=block_youtube, break_active=break_active)
     ff_targets = [FIREFOX_POLICY]
     if os.path.isdir(os.path.dirname(os.path.dirname(FIREFOX_SNAP_POLICY))):
         ff_targets.append(FIREFOX_SNAP_POLICY)
@@ -793,6 +803,14 @@ def watchdog():
                     sync()
                     notify_user("Reddit Locked", "14-minute study window ended. Back to studying!", urgency="critical")
 
+            # 2b. Parent-approved break expiration (hard-capped at 60s)
+            if os.path.exists(BREAK_TIMESTAMP):
+                active, _ = is_active(BREAK_TIMESTAMP)
+                if not active:
+                    os.remove(BREAK_TIMESTAMP)
+                    sync()
+                    notify_user("Break Ended", "Facebook & Instagram re-locked. Back to studying!", urgency="critical")
+
             # 3. Online Class Mode expiration -> auto-revert to Grayscale
             if os.path.exists(CLASS_MODE_TIMESTAMP):
                 active, _ = is_active(CLASS_MODE_TIMESTAMP)
@@ -860,6 +878,27 @@ def _grant_internal_unlock(service, minutes=HARD_MAX_UNLOCK_MINUTES):
     study_lockout.record_success(service, duration_seconds=duration, state_dir=STATE_DIR, now=now)
     sync(now=now)
     notify_user(f"{service.capitalize()} Study Access", f"Unlocked for {mins} minutes. Stay focused!")
+
+
+def start_parent_break(seconds, passphrase, now=None):
+    """Guardian-Passphrase-gated break for FB & Instagram, hard-capped at 60 seconds."""
+    if not study_lockout.has_guardian_passphrase(STATE_DIR):
+        raise PermissionError("No Guardian Passphrase configured. Run 'study-lock guardian' first.")
+    if not study_lockout.verify_guardian_passphrase(passphrase, STATE_DIR):
+        study_lockout.audit_log("PARENT_BREAK_FAIL", "Incorrect Guardian Passphrase", state_dir=STATE_DIR, now=now)
+        raise PermissionError("Incorrect Guardian Passphrase.")
+    cur = int(now if now is not None else time.time())
+    secs = min(HARD_MAX_BREAK_SECONDS, max(1, int(seconds)))
+    with open(BREAK_TIMESTAMP, "w", encoding="utf-8") as f:
+        f.write(f"{cur}\n{secs}\n")
+    try:
+        os.chmod(BREAK_TIMESTAMP, 0o600)
+    except OSError:
+        pass
+    study_lockout.audit_log("PARENT_BREAK_START", f"Guardian-approved break for {secs}s", state_dir=STATE_DIR, now=cur)
+    sync(now=cur)
+    notify_user("Guardian Break Active", f"Facebook & Instagram unlocked for {secs} seconds.")
+    return secs
 
 
 def start_sprint(minutes, now=None):
@@ -1070,6 +1109,30 @@ def main():
         run_seal()
     elif cmd == "report":
         print(study_lockout.build_discipline_report(state_dir=STATE_DIR))
+    elif cmd == "parent-break":
+        secs_req = int(sys.argv[2]) if len(sys.argv) >= 3 and sys.argv[2].isdigit() else HARD_MAX_BREAK_SECONDS
+        if secs_req > HARD_MAX_BREAK_SECONDS:
+            print(f"[!] Requested {secs_req}s exceeds hard limit; clamping to {HARD_MAX_BREAK_SECONDS}s.")
+        try:
+            gp = getpass.getpass("Guardian Passphrase: ")
+            secs = start_parent_break(secs_req, gp)
+        except (PermissionError, KeyboardInterrupt, EOFError) as e:
+            print(f"⛔ {e}")
+            sys.exit(1)
+        print(f"[✓] Guardian break active for {secs} seconds (auto-locks automatically).")
+        if not DRY_RUN:
+            pid = os.fork()
+            if pid == 0:
+                os.setsid()
+                time.sleep(secs)
+                if os.path.exists(BREAK_TIMESTAMP):
+                    try:
+                        os.remove(BREAK_TIMESTAMP)
+                    except OSError:
+                        pass
+                sync()
+                notify_user("Break Ended", "60s Guardian break ended. Facebook & Instagram re-locked!", urgency="critical")
+                os._exit(0)
     elif cmd == "sprint":
         mins = int(sys.argv[2]) if len(sys.argv) >= 3 and sys.argv[2].isdigit() else 50
         try:

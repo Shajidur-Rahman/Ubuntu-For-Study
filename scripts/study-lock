@@ -14,6 +14,10 @@ case "$CMD" in
         MINS="${2:-50}"
         exec sudo /usr/local/bin/study-timer-daemon sprint "$MINS"
         ;;
+    break)
+        SECS="${2:-60}"
+        exec sudo /usr/local/bin/study-timer-daemon parent-break "$SECS"
+        ;;
     curfew)
         shift
         exec sudo /usr/local/bin/study-timer-daemon curfew "$@"

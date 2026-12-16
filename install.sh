@@ -285,6 +285,7 @@ $TARGET_USER ALL=(root) NOPASSWD: /usr/local/bin/study-timer-daemon status faceb
 $TARGET_USER ALL=(root) NOPASSWD: /usr/local/bin/study-timer-daemon status reddit
 $TARGET_USER ALL=(root) NOPASSWD: /usr/local/bin/study-timer-daemon class-mode *
 $TARGET_USER ALL=(root) NOPASSWD: /usr/local/bin/study-timer-daemon sprint *
+$TARGET_USER ALL=(root) NOPASSWD: /usr/local/bin/study-timer-daemon parent-break *
 $TARGET_USER ALL=(root) NOPASSWD: /usr/local/bin/study-timer-daemon curfew *
 $TARGET_USER ALL=(root) NOPASSWD: /usr/local/bin/study-timer-daemon report
 $TARGET_USER ALL=(root) NOPASSWD: /usr/local/bin/study-timer-daemon lock-status

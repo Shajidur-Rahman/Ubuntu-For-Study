@@ -533,6 +533,59 @@ class Test6_V3FortressAndStudyPullModules(unittest.TestCase):
         with open(target) as f:
             self.assertEqual(f.read(), "STRICT_STUDY_POLICY=1\n")
 
+    def test_parent_break_hard_capped_at_60_seconds(self):
+        state_dir = os.path.join(self.tmp, "brk_st")
+        hosts = os.path.join(self.tmp, "brk_hosts")
+        master = os.path.join(self.tmp, "brk_master")
+        pol_root = os.path.join(self.tmp, "brk_root")
+        with open(master, "w") as f:
+            f.write(
+                "127.0.0.1 localhost\n"
+                "0.0.0.0 instagram.com www.instagram.com\n"
+                "0.0.0.0 facebook.com www.facebook.com\n"
+                "0.0.0.0 netflix.com pornhub.com\n"
+            )
+        daemon = _load_daemon({
+            "STUDY_DRY_RUN": "1",
+            "STUDY_STATE_DIR": state_dir,
+            "STUDY_HOSTS_PATH": hosts,
+            "STUDY_MASTER_HOSTS": master,
+            "STUDY_POLICY_ROOT": pol_root,
+            "STUDY_CRX_DIR": os.path.join(self.tmp, "brk_crx"),
+        })
+        now = time.mktime((2026, 12, 16, 16, 0, 0, 0, 0, -1))
+        study_lockout.set_guardian_passphrase("ParentsKey99", state_dir=state_dir, now=now)
+
+        # Wrong passphrase rejected
+        with self.assertRaises(PermissionError):
+            daemon.start_parent_break(60, "WrongKey", now=now)
+
+        # Requesting 3600s MUST clamp strictly to 60s
+        applied = daemon.start_parent_break(3600, "ParentsKey99", now=now)
+        self.assertEqual(applied, 60)
+
+        with open(hosts) as f:
+            h = f.read()
+        self.assertNotIn("instagram.com", h)
+        self.assertNotIn("facebook.com", h)
+        self.assertIn("pornhub.com", h)
+        self.assertIn("netflix.com", h)
+
+        with open(daemon.CHROME_POLICY) as f:
+            bl = json.load(f)["URLBlocklist"]
+        self.assertNotIn("*://*.instagram.com/*", bl)
+        self.assertNotIn("*://*.facebook.com/*", bl)
+        self.assertIn("*://*.netflix.com/*", bl)
+
+        # After 61 seconds -> expired and sync re-locks both
+        active, _ = daemon.is_active(daemon.BREAK_TIMESTAMP, now=now + 61)
+        self.assertFalse(active)
+        daemon.sync(now=now + 61)
+        with open(hosts) as f:
+            h2 = f.read()
+        self.assertIn("instagram.com", h2)
+        self.assertIn("facebook.com", h2)
+
     def test_m3_m7_chronos_sanitizer_and_live_wallpaper_render(self):
         spec = importlib.util.spec_from_file_location("chronos_bridge_test", os.path.join(SCRIPTS_DIR, "chronos_bridge.py"))
         cb = importlib.util.module_from_spec(spec)
