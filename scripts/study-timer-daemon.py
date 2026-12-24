@@ -60,7 +60,7 @@ BREAK_TIMESTAMP = os.path.join(STATE_DIR, "break.timestamp")
 
 HARD_MAX_UNLOCK_MINUTES = 14
 HARD_MAX_CLASS_MODE_MINUTES = 90
-HARD_MAX_BREAK_SECONDS = 120
+HARD_MAX_BREAK_SECONDS = 300
 SPRINT_MIN_MINUTES = 15
 SPRINT_MAX_MINUTES = 180
 
@@ -897,7 +897,7 @@ def _grant_internal_unlock(service, minutes=HARD_MAX_UNLOCK_MINUTES):
 
 
 def start_parent_break(seconds, passphrase, now=None):
-    """Guardian-Passphrase-gated break for FB & Instagram, hard-capped at 120 seconds (2 minutes)."""
+    """Guardian-Passphrase-gated break for FB & Instagram, hard-capped at 300 seconds (5 minutes)."""
     if not study_lockout.has_guardian_passphrase(STATE_DIR):
         raise PermissionError("No Guardian Passphrase configured. Run 'study-lock guardian' first.")
     if not study_lockout.verify_guardian_passphrase(passphrase, STATE_DIR):

@@ -15,7 +15,7 @@ case "$CMD" in
         exec sudo /usr/local/bin/study-timer-daemon sprint "$MINS"
         ;;
     break)
-        SECS="${2:-120}"
+        SECS="${2:-300}"
         exec sudo /usr/local/bin/study-timer-daemon parent-break "$SECS"
         ;;
     curfew)
@@ -45,7 +45,7 @@ case "$CMD" in
         echo "Ubuntu-For-Study v3.0 — Fortress Study Command Center"
         echo "  study-lock status                  Show Exam Lock, Sprint, Curfew & quotas"
         echo "  study-lock sprint [minutes]        Start Nuclear Exam Sprint (default 50m, blocks YT)"
-        echo "  study-lock break [seconds]         Guardian-approved FB/IG break (max 120s / 2m)"
+        echo "  study-lock break [seconds]         Guardian-approved FB/IG break (max 300s / 5m)"
         echo "  study-lock report                  Show 7-day discipline & focus scorecard"
         echo "  study-lock curfew HH:MM HH:MM|off  Configure or disable Sleep Curfew"
         echo "  study-lock refresh                 Force refresh live Chronos slices + wallpaper"
