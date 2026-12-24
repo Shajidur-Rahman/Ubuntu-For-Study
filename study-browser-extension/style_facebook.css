@@ -1,26 +1,26 @@
-/* StudyBrowser Facebook CSS: Suppress Feeds, Reels, and Global Distractions */
+/* StudyBrowser Facebook CSS: Suppress Feeds, Reels, and Global Distractions (paused during Guardian break) */
 
 /* 1. Top Global Navigation Icons (Home, Watch, Marketplace, Gaming) */
-div[role="navigation"] a[aria-label="Home"],
-div[role="navigation"] a[aria-label="Video"],
-div[role="navigation"] a[aria-label="Watch"],
-div[role="navigation"] a[aria-label="Marketplace"],
-div[role="navigation"] a[aria-label="Gaming"],
-div[role="banner"] a[aria-label="Home"],
-div[role="banner"] a[aria-label="Video"],
-div[role="banner"] a[aria-label="Watch"] {
+html:not(.studybrowser-break-active) div[role="navigation"] a[aria-label="Home"],
+html:not(.studybrowser-break-active) div[role="navigation"] a[aria-label="Video"],
+html:not(.studybrowser-break-active) div[role="navigation"] a[aria-label="Watch"],
+html:not(.studybrowser-break-active) div[role="navigation"] a[aria-label="Marketplace"],
+html:not(.studybrowser-break-active) div[role="navigation"] a[aria-label="Gaming"],
+html:not(.studybrowser-break-active) div[role="banner"] a[aria-label="Home"],
+html:not(.studybrowser-break-active) div[role="banner"] a[aria-label="Video"],
+html:not(.studybrowser-break-active) div[role="banner"] a[aria-label="Watch"] {
   display: none !important;
   visibility: hidden !important;
   pointer-events: none !important;
 }
 
 /* 2. Suppress Reels, Stories & Suggested Posts */
-div[aria-label="Reels"],
-div[aria-label="Stories"],
-div[data-pagelet="Stories"],
-div[data-pagelet="Reels"],
-a[href*="/reel/"],
-a[href*="/watch/"] {
+html:not(.studybrowser-break-active) div[aria-label="Reels"],
+html:not(.studybrowser-break-active) div[aria-label="Stories"],
+html:not(.studybrowser-break-active) div[data-pagelet="Stories"],
+html:not(.studybrowser-break-active) div[data-pagelet="Reels"],
+html:not(.studybrowser-break-active) a[href*="/reel/"],
+html:not(.studybrowser-break-active) a[href*="/watch/"] {
   display: none !important;
   visibility: hidden !important;
   pointer-events: none !important;

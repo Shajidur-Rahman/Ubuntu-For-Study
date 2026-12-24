@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "StudyBrowser Guardian Engine",
-  "version": "3.0.5",
+  "version": "3.0.6",
   "update_url": "http://127.0.0.1:49152/updates.xml",
   "description": "Fortress v3.0 HSC Study OS: Live Chronos Dashboard, YouTube Study-Only Guard (No Shorts/Comments/Entertainment Search), 4 Facebook study groups, OTT/gaming block, and adult eradication.",
   "permissions": [

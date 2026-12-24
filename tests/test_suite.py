@@ -74,7 +74,7 @@ class Test1_CRX3AndServer(unittest.TestCase):
         ext_id = info["extension_id"]
         self.assertEqual(len(ext_id), 32)
         self.assertTrue(all("a" <= ch <= "p" for ch in ext_id))
-        self.assertEqual(info["version"], "3.0.5")
+        self.assertEqual(info["version"], "3.0.6")
 
         # Validate CRX3 binary magic, version, header length, and embedded ZIP
         with open(info["crx_path"], "rb") as fh:
@@ -99,7 +99,7 @@ class Test1_CRX3AndServer(unittest.TestCase):
         with open(info["updates_path"], "r", encoding="utf-8") as fh:
             xml = fh.read()
         self.assertIn(f'appid="{ext_id}"', xml)
-        self.assertIn('version="3.0.5"', xml)
+        self.assertIn('version="3.0.6"', xml)
         self.assertIn("http://127.0.0.1:49152/study-guardian.crx", xml)
 
         # Verify RSA-SHA256 signature cryptographically via OpenSSL

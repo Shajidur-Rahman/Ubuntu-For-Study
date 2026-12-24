@@ -56,9 +56,43 @@
     }
   }
 
-  // 1. Immediate Page Verification
+  let breakActive = false;
+  let breakChecked = false;
+
+  function syncBreakStatus(cb) {
+    try {
+      chrome.runtime.sendMessage({ action: 'get_break_status' }, (resp) => {
+        if (chrome.runtime.lastError) {
+          breakActive = false;
+        } else {
+          breakActive = !!(resp && resp.active);
+        }
+        breakChecked = true;
+        if (document.documentElement) {
+          document.documentElement.classList.toggle('studybrowser-break-active', breakActive);
+        }
+        if (cb) cb(breakActive);
+      });
+    } catch (e) {
+      breakActive = false;
+      breakChecked = true;
+      if (cb) cb(false);
+    }
+  }
+
+  // 1. Immediate Page Verification (respects Guardian-approved break!)
   function enforceCurrentUrl() {
+    if (breakActive) return;
     if (!isUrlPermitted(window.location.href)) {
+      if (!breakChecked) {
+        syncBreakStatus((active) => {
+          if (!active && !isUrlPermitted(window.location.href)) {
+            window.stop();
+            window.location.replace(chrome.runtime.getURL('blocked_fb.html?attempt=' + encodeURIComponent(window.location.href)));
+          }
+        });
+        return;
+      }
       window.stop();
       // Inform service worker or redirect directly
       try {
@@ -72,12 +106,19 @@
     }
   }
 
-  enforceCurrentUrl();
+  syncBreakStatus((active) => {
+    if (!active) enforceCurrentUrl();
+  });
+  setInterval(() => {
+    syncBreakStatus((active) => {
+      if (!active) enforceCurrentUrl();
+    });
+  }, 3000);
 
   // 2. Hook Single Page App (React/Relay) History Transitions
   const origPushState = history.pushState;
   history.pushState = function(state, title, url) {
-    if (url && typeof url === 'string') {
+    if (!breakActive && url && typeof url === 'string') {
       const fullUrl = new URL(url, window.location.origin).href;
       if (!isUrlPermitted(fullUrl)) {
         console.warn('StudyBrowser: Blocked React pushState navigation to:', fullUrl);
@@ -90,7 +131,7 @@
 
   const origReplaceState = history.replaceState;
   history.replaceState = function(state, title, url) {
-    if (url && typeof url === 'string') {
+    if (!breakActive && url && typeof url === 'string') {
       const fullUrl = new URL(url, window.location.origin).href;
       if (!isUrlPermitted(fullUrl)) {
         console.warn('StudyBrowser: Blocked React replaceState navigation to:', fullUrl);
@@ -105,6 +146,7 @@
 
   // 3. Capture-Phase Link Click Interceptor
   document.addEventListener('click', (e) => {
+    if (breakActive) return;
     const link = e.target.closest('a');
     if (link && link.href) {
       // Check if clicked link leads outside the allowed 4 groups
@@ -119,10 +161,11 @@
   }, true);
 
   // 4. Periodic safety verification
-  setInterval(enforceCurrentUrl, 500);
+  setInterval(enforceCurrentUrl, 1000);
 
-  // 5. Clean up any distracting Reels or Home elements from DOM
+  // 5. Clean up any distracting Reels or Home elements from DOM (skipped during Guardian break)
   const removeDistractions = () => {
+    if (breakActive) return;
     // Hide left sidebar feeds
     const selectors = [
       'div[role="navigation"] a[aria-label="Home"]',
