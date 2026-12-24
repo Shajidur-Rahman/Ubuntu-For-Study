@@ -21,8 +21,8 @@ ytd-rich-grid-row,
 ytd-rich-item-renderer,
 ytd-rich-section-renderer,
 ytd-feed-filter-chip-bar-renderer,
-#chips,
-#header-container {
+ytd-browse #chips,
+ytd-browse #header-container {
   display: none !important;
   visibility: hidden !important;
   opacity: 0 !important;
@@ -46,31 +46,35 @@ ytd-two-column-browse-results-renderer #primary::before {
 }
 
 /* ==========================================================================
-   2. HIDE ALL SIDE RECOMMENDATIONS ON WATCH PAGE (Pure Lecture Mode)
+   2. HIDE SIDE RECOMMENDATIONS & COMMENTS ON WATCH PAGE (Keep Description, Panels & Playlists!)
    ========================================================================== */
-#secondary,
-#secondary-inner,
 #related,
 ytd-watch-next-secondary-results-renderer,
-ytd-item-section-renderer[section-identifier="comment-item-section"] {
+#comments,
+ytd-comments,
+ytd-item-section-renderer[section-identifier="comment-item-section"],
+ytd-live-chat-frame,
+#chat-container,
+ytd-merch-shelf-renderer {
   display: none !important;
   visibility: hidden !important;
   width: 0 !important;
+  height: 0 !important;
   pointer-events: none !important;
 }
 
-/* Center and expand lecture player cleanly */
-ytd-watch-flexy[flexy] #primary.ytd-watch-flexy {
-  max-width: 100% !important;
-  min-width: 0 !important;
-  margin: 0 auto !important;
-  padding-right: 0 !important;
-}
-
-ytd-watch-flexy[flexy][is-two-columns_] #columns.ytd-watch-flexy {
-  display: block !important;
-  max-width: 1280px !important;
-  margin: 0 auto !important;
+/* Explicitly preserve video description, links (e.g. class slides), chapters & course playlists */
+#below,
+ytd-watch-metadata,
+#description,
+#description-inner,
+#description-inline-expander,
+ytd-text-inline-expander,
+#panels,
+ytd-playlist-panel-renderer {
+  visibility: visible !important;
+  opacity: 1 !important;
+  pointer-events: auto !important;
 }
 
 /* ==========================================================================

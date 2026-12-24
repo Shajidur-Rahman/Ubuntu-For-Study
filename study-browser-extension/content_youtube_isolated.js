@@ -64,13 +64,16 @@
       document.querySelectorAll('ytd-rich-section-renderer, ytd-rich-item-renderer, ytd-rich-grid-row').forEach(el => el.remove());
     }
 
-    // 3. YouTube Watch Page: Erase sidebar recommendations & distracting comments
+    // 3. YouTube Watch Page: Hide sidebar recommendations & distracting comments ONLY.
+    // NEVER hide or remove #secondary (it holds #panels for descriptions/chapters and #playlist for lecture playlists!)
     if (path.startsWith('/watch')) {
-      for (const id of ['secondary', 'related', 'comments']) {
+      for (const id of ['related', 'comments']) {
         const node = document.getElementById(id);
-        if (node) { node.style.setProperty('display', 'none', 'important'); node.remove(); }
+        if (node) { node.style.setProperty('display', 'none', 'important'); }
       }
-      document.querySelectorAll('ytd-comments').forEach(el => el.remove());
+      document.querySelectorAll('ytd-watch-next-secondary-results-renderer, ytd-comments').forEach(el => {
+        el.style.setProperty('display', 'none', 'important');
+      });
     }
   }
 
